@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.20 — 2026-12-27
+
+### `v119` (`40/40`) Anti-Detect Kernel, Custom Pre-Proxy Chaining & Clash Bulk Import, Least-Privilege MCP/CLI Security, Idle CPU/RAM Governance & Systemic Security Guardrails (`Issues #118–#165`, `PRs #156, #164, #166, #167, #170–#174`)
+
+- **Chromium `159.0.8154.113` `v119` (`40/40`) Stealth Kernel & Cross-Surface Anti-Detect Hardening (`Issues #118, #119, #122, #124, #125, #129, #131, #135–#152`)**:
+  - **Zero-Noise Anti-Tamper Defaults (`#118, #120, #124`)**: Aligned default Canvas/Audio/ClientRects stealth noise policy (`high_sensitivity` zero-noise default with explicit opt-in `multi_account` noise tier) across UI, batch creation, AI/MCP, standalone launches, and compat bridges, eliminating ML tampering scores on FingerprintJS Pro / BrowserScan.
+  - **C++ WebGL/WebGPU, Font, WebRTC, Screen & V8 Hardening (`0005`, `0006`, `0007`, `0008`, `v8/0001`)**: Expanded structured WebGL/WebGPU alignment, factory-baseline font filtering, WebRTC geolocation/network hardening, DPR & screen-metrics parity (`#119`), same-OS blank UA preservation (`#125`, `#154`), and V8 console-preview suppression.
+- **Custom Pre-Proxy Chaining (Zero-TUN / Zero-System-Proxy) & Clash Multi-Port Bulk Import (`PR #173`)**:
+  - Added encrypted custom pre-proxy setting (`proxy_relay_url`) wired across `ProxyBridge`, `launcher`, and `proxy_checker`, enabling `Browser → Pre-Proxy (e.g. Clash Verge 127.0.0.1:7897) → Static Residential IP → Target Site` without enabling TUN mode or OS system proxy (with loopback-target loop prevention).
+  - Added a prominent **Pre-Proxy** status bar and configuration modal on the Proxies page (synced with Settings), one-click loopback port scanner (`GET /api/v1/network/preproxy/detect`), and live connectivity probe (`POST /api/v1/proxies/preproxy/probe`).
+  - Upgraded Bulk Proxy Import to parse **Clash / Mihomo YAML `listeners:`** (block & flow syntax, preserving `proxy:` node labels) and **port-range syntax** (`127.0.0.1:42001-42020#prefix`) with an inline port-range generator.
+- **Least-Privilege MCP/CLI Security, Secret Redaction & Structural CI Guardrails (`Issues #153–#165`, `PRs #164, #166, #170`)**:
+  - Enforced revocable scoped `msk_` API tokens, per-profile ACL isolation, external AI hard-blocking on vault/backup/secret endpoints, page-snapshot secret redaction, sensitive-profile AI isolation locks, and explicit allowlists across `/settings` and `/proxies` (`refresh_url` redaction).
+  - Blocked profile-ID parameter smuggling on global & batch mutations (`#153`), hardened download-dir writes, `email_profile_id`/duplicate/vault ACLs (`#157–#163`), and added 3 permanent CI structural guardrails (`tests/test_structural_guardrails.py` + `tests/test_panel_assets.py` DOM-JS contract).
+- **Multi-Window CPU & Memory Optimization**:
+  - Restored native Chromium occlusion throttling (`--disable-background-timer-throttling` / `--disable-renderer-backgrounding` removed by default, opt-in toggle preserved), paused idle embedded screencasts, and pre-filtered autofill polling to cut idle multi-window CPU and RAM usage.
+- **Site CLI, AI Agent Onboarding & Official Website (`PRs #171, #172, #174`)**:
+  - Added Zero-GUI AI Agent playbooks ([`docs/AI_QUICKSTART.md`](docs/AI_QUICKSTART.md), [`docs/i18n/AI_QUICKSTART.zh-CN.md`](docs/i18n/AI_QUICKSTART.zh-CN.md), [`llms.txt`](llms.txt), [`CLAUDE.md`](CLAUDE.md)) and hardened `moltskin-browser` CLI (`adaptive biometric typing`, autofill mutex, AdsPower bridge).
+  - Removed Douyin Site CLI scraper adapters (`11 platforms · 185 actions`, preserving all 31 TikTok endpoints and normal browser/social publisher support).
+  - Added official website ([moltskin.org](https://moltskin.org/zh/)) and tutorials links across README, desktop Help page, workbench footer, and package metadata, with full 19-language i18n coverage.
+
 ## 1.0.19 — 2026-12-25
 
 ### `v118` (`40/40`) Anti-Detect Kernel (FingerprintJS Zero-Tamper, Retina DPR, Factory TTS, Structured D3D11 HLSL), Native Chrome Translate (Proxy-Isolated), CC-Switch AI Provider Hub, Batch Ops Trio & AdsPower Local API Bridge (`Issues #64, #99, #105–#117`)
