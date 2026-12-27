@@ -2448,10 +2448,16 @@ def commit_table(
                         if randomize_fingerprint:
                             explicit_kwargs["chromium_canvas_noise"] = bool(preset.get("chromium_canvas_noise", False))
                             explicit_kwargs["chromium_audio_noise"] = bool(preset.get("chromium_audio_noise", False))
-                        # Let preset auto-enable geo/webrtc ONLY when global template left them at standard.
+                        # Let preset auto-enable geo/webrtc ONLY when global template left them at standard
+                        # (and never force WebRTC proxy-only mode on direct-connect profiles without a proxy).
                         if saved_defaults.get("geolocation", "standard") == "standard" and preset.get("geolocation"):
                             explicit_kwargs["geolocation"] = preset["geolocation"]
-                        if saved_defaults.get("webrtc_policy", "standard") == "standard" and preset.get("webrtc_policy"):
+                        if (
+                            proxy_id
+                            and can_auto_webrtc
+                            and saved_defaults.get("webrtc_policy", "standard") == "standard"
+                            and preset.get("webrtc_policy")
+                        ):
                             explicit_kwargs["webrtc_policy"] = preset["webrtc_policy"]
                 else:
                     if item.chromium_screen:

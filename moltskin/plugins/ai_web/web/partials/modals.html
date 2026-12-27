@@ -145,8 +145,8 @@
           <div class="field">
             <label for="awiConflictMode">已有窗口与指纹处理策略</label>
             <select class="select" id="awiConflictMode">
-              <option value="overwrite" selected>已有指纹/窗口时以导入为准直接覆盖（保持跨机完全一致）</option>
-              <option value="create_new">保留现有窗口，另建新窗口</option>
+              <option value="create_new" selected>保留现有窗口，另建新窗口（推荐，避免覆盖已有登录态）</option>
+              <option value="overwrite">已有同名/同平台窗口时以导入为准直接覆盖（会替换该窗登录态）</option>
             </select>
           </div>
 

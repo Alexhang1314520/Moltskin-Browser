@@ -500,15 +500,18 @@ def test_ai_stable_window_generator_audit_harden_and_ip_drift_guard(api, monkeyp
     assert blocked.status_code == 409
     assert blocked.json()["error"]["code"] == "AI_GUARD_IP_DRIFT"
 
-    # Legacy unhardened profile with WebRTC leak -> `at_risk` -> 1-click harden repairs it
+    # Legacy unhardened direct-connect profile (missing pinned hardware persona) -> `at_risk` -> 1-click harden repairs it
     legacy = api.post(
         "/api/v1/profiles",
         json={"name": "Legacy ChatGPT Win", "social_platform": "chatgpt", "webrtc_policy": "standard"},
     ).json()["data"]
+    with db.session() as conn:
+        conn.execute("UPDATE profiles SET chromium_platform = '' WHERE id = ?", (legacy["id"],))
     at_risk_list = api.get("/api/v1/ai-web?grade=at_risk").json()["data"]["windows"]
     assert any(w["profile_id"] == legacy["id"] and w["needs_harden"] is True for w in at_risk_list)
 
     hardened = api.post(f"/api/v1/ai-web/{legacy['id']}/harden", json={}).json()["data"]
+    assert hardened["webrtc_policy"] == "standard"
     assert hardened["webrtc_ok"] is True
     assert hardened["persona_ok"] is True
     assert hardened["needs_harden"] is False
@@ -678,18 +681,31 @@ def test_ai_web_cross_machine_export_and_import_preserves_fingerprint_proxy_and_
     restored_cks = api.get(f"/api/v1/profiles/{dst_pid}/cookies").json()["data"]["cookies"]
     assert any(c["name"] == "__Secure-1PSID" and c["value"] == "gemini_live_session_tok_123" for c in restored_cks)
 
-    # Now mutate dst_pid's fingerprint to simulate a different pre-existing starter fingerprint on Machine C,
-    # then re-import the bundle with default `overwrite_existing=True`: imported fingerprint MUST take precedence!
-    api.patch(
+    # Now mutate dst_pid's locale & proxy to simulate a different pre-existing starter profile on Machine C:
+    # 1) Default import (`overwrite_existing` omitted -> False) MUST create a new window instead of clobbering dst_pid.
+    mut = api.patch(
         f"/api/v1/profiles/{dst_pid}",
         json={
-            "chromium_user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) OldStarter/1.0",
             "browser_language": "fr-FR",
             "browser_timezone": "Europe/Paris",
+            "locale_auto": False,
             "proxy_id": None,
         },
     )
-    overwrite_res = api.post("/api/v1/ai-web/import", json={"bundle": bundle}).json()["data"]
+    assert mut.status_code == 200, mut.text
+    default_imp = api.post("/api/v1/ai-web/import", json={"bundle": bundle}).json()["data"]
+    assert default_imp["created"] == 1
+    assert default_imp["updated"] == 0
+    cloned_pid = default_imp["items"][0]["profile_id"]
+    assert cloned_pid != dst_pid
+    assert api.get(f"/api/v1/profiles/{dst_pid}").json()["data"]["browser_language"] == "fr-FR"
+    assert api.delete(f"/api/v1/profiles/{cloned_pid}?delete_data=true").status_code == 200
+
+    # 2) Explicit `overwrite_existing=True` overwrites dst_pid in-place and imported fingerprint takes precedence.
+    overwrite_res = api.post(
+        "/api/v1/ai-web/import",
+        json={"bundle": bundle, "overwrite_existing": True},
+    ).json()["data"]
     assert overwrite_res["updated"] == 1
     assert overwrite_res["created"] == 0
     assert overwrite_res["items"][0]["profile_id"] == dst_pid

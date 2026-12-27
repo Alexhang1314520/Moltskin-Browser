@@ -448,7 +448,7 @@
     if (!box) return;
     const raw = ($("awiJsonText")?.value || "").trim();
     const targetId = ($("aiIoTargetId")?.value || "").trim();
-    const overwrite = ($("awiConflictMode")?.value || "overwrite") === "overwrite";
+    const overwrite = ($("awiConflictMode")?.value || "create_new") === "overwrite";
 
     if (!raw) {
       if ($("awiFallbackPlatWrap")) $("awiFallbackPlatWrap").hidden = true;
@@ -585,7 +585,7 @@
     if ($("awiFileInput")) $("awiFileInput").value = "";
     if ($("awiFileName")) $("awiFileName").textContent = "支持粘贴或上传，自动解析识别";
     if ($("awiJsonText")) $("awiJsonText").value = "";
-    if ($("awiConflictMode")) $("awiConflictMode").value = "overwrite";
+    if ($("awiConflictMode")) $("awiConflictMode").value = targetWin ? "overwrite" : "create_new";
     if ($("awiAdaptOs")) $("awiAdaptOs").checked = false;
     renderAiAutoParsePreview();
 
@@ -672,7 +672,7 @@
   $("awiSubmitBtn")?.addEventListener("click", async () => {
     const rawText = ($("awiJsonText")?.value || "").trim();
     if (!rawText) return toast("请先选择文件或粘贴环境配置内容", true);
-    const overwrite = ($("awiConflictMode")?.value || "overwrite") === "overwrite";
+    const overwrite = ($("awiConflictMode")?.value || "create_new") === "overwrite";
     const targetId = overwrite ? (($("aiIoTargetId")?.value || "").trim()) : "";
     const btn = $("awiSubmitBtn");
     btn.disabled = true;

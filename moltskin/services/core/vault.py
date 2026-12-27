@@ -36,12 +36,17 @@ def _ensure_table(conn) -> None:
     )
 
 
-def _serialize_row(row, profile_map: dict[str, dict[str, Any]]) -> dict[str, Any]:
+def _serialize_row(
+    row,
+    profile_map: dict[str, dict[str, Any]],
+    *,
+    include_totp: bool = True,
+) -> dict[str, Any]:
     has_pw = bool(row["password_enc"])
     has_totp = bool(row["totp_secret_enc"])
     totp_code = ""
     totp_remaining = 0
-    if has_totp:
+    if has_totp and include_totp:
         try:
             raw_totp = secret_store.decrypt(row["totp_secret_enc"]) or ""
             if raw_totp:
@@ -77,11 +82,24 @@ def _load_profile_map(conn) -> dict[str, dict[str, Any]]:
     return {r["id"]: {"name": r["name"], "status": r["status"]} for r in rows}
 
 
+def get_item_profile_id(item_id: str) -> str:
+    """Return the bound ``profile_id`` (possibly empty) for a vault item, or raise KeyError."""
+    with db.session() as conn:
+        _ensure_table(conn)
+        row = conn.execute("SELECT profile_id FROM vault_items WHERE id = ?", (item_id,)).fetchone()
+        if row is None:
+            raise KeyError("凭证不存在")
+        return str(row["profile_id"] or "").strip()
+
+
 def list_items(
     *,
     q: str = "",
     profile_id: str = "",
     platform: str = "",
+    allowed_profile_ids: set[str] | frozenset[str] | None = None,
+    blocked_profile_ids: set[str] | frozenset[str] | None = None,
+    include_totp: bool = True,
 ) -> list[dict[str, Any]]:
     query = (q or "").strip().lower()
     pid_filter = (profile_id or "").strip()
@@ -92,11 +110,16 @@ def list_items(
         rows = conn.execute("SELECT * FROM vault_items ORDER BY updated_at DESC, created_at DESC").fetchall()
     out: list[dict[str, Any]] = []
     for r in rows:
-        item = _serialize_row(r, pmap)
-        if pid_filter and item["profile_id"] != pid_filter:
+        row_pid = str(r["profile_id"] or "").strip()
+        if allowed_profile_ids is not None and (not row_pid or row_pid not in allowed_profile_ids):
             continue
-        if plat_filter and item["platform"].lower() != plat_filter:
+        if blocked_profile_ids and row_pid and row_pid in blocked_profile_ids:
             continue
+        if pid_filter and row_pid != pid_filter:
+            continue
+        if plat_filter and str(r["platform"] or "").lower() != plat_filter:
+            continue
+        item = _serialize_row(r, pmap, include_totp=include_totp)
         if query:
             hay = " ".join(
                 [item["title"], item["platform"], item["site_url"], item["username"], item["profile_name"], item["notes"]]

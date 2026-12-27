@@ -1179,8 +1179,10 @@ $("confirmProfile").onclick = async () => {
     account_username: primaryDraft.username,
     email_profile_id: $("fEmailProfile")?.value || null,
     sms_phone: ($("fSmsPhone")?.value || "").trim(),
-    tags: ($("fTags")?.value || "").split(",").map((x) => x.trim()).filter(Boolean),
   };
+  if ($("fTags")) {
+    payload.tags = ($("fTags").value || "").split(",").map((x) => x.trim()).filter(Boolean);
+  }
   const externalId = ($("fExternalId")?.value || "").trim();
   if (state.editingId || externalId) payload.external_id = externalId;
   if (primaryDraft.password) payload.account_password = primaryDraft.password;

@@ -204,7 +204,10 @@ def _build_hardened_bundle(
     preset["chromium_canvas_noise"] = use_noise
     preset["chromium_audio_noise"] = use_noise
     preset["local_fonts"] = str(defs.get("local_fonts") or "restricted")
-    preset["webrtc_policy"] = "proxy" if proxy_id else str(defs.get("webrtc_policy") or "standard")
+    default_webrtc = str(defs.get("webrtc_policy") or "standard")
+    if not proxy_id and default_webrtc == "proxy":
+        default_webrtc = "standard"
+    preset["webrtc_policy"] = "proxy" if proxy_id else default_webrtc
     preset["geolocation"] = "auto"
     preset["locale_auto"] = 1
     return preset, px_exit_ip
@@ -341,12 +344,20 @@ def _audit_row(
     issues: list[str] = []
     score = 0
 
+    has_proxy = bool(r["proxy_id"])
     webrtc = str(r["webrtc_policy"] or "standard")
-    webrtc_ok = webrtc in ("proxy", "disabled")
-    if webrtc_ok:
-        score += 25
+    if has_proxy:
+        webrtc_ok = webrtc in ("proxy", "disabled")
+        if webrtc_ok:
+            score += 25
+        else:
+            issues.append("WebRTC 未锁代理（存在真实/局域网 IP 泄露风险）")
     else:
-        issues.append("WebRTC 未锁代理（存在真实/局域网 IP 泄露风险）")
+        webrtc_ok = webrtc != "proxy"
+        if webrtc_ok:
+            score += 25
+        else:
+            issues.append("直连环境未绑定代理却设置了 WebRTC 仅走代理（建议改为标准或绑定代理）")
 
     raw_plat = str(r["chromium_platform"] or "")
     host_family = chromium_presets.resolve_os_family("auto")
@@ -370,7 +381,6 @@ def _audit_row(
     else:
         issues.append("浏览器语言/时区未对齐海外代理区域")
 
-    has_proxy = bool(r["proxy_id"])
     is_overseas_ai = plat_key != "deepseek"
     ip_lock = bool(int(r["ai_ip_lock"] or 0))
     locked_ip = str(r["ai_locked_exit_ip"] or "").strip()
@@ -396,7 +406,7 @@ def _audit_row(
     score = max(0, min(100, score))
     needs_harden = not (webrtc_ok and persona_ok and locale_ok)
 
-    if has_conflict or ip_drifted or not webrtc_ok or cross_os:
+    if has_conflict or ip_drifted or not webrtc_ok or not persona_ok or cross_os:
         grade = "at_risk"
         grade_label = "存在风控隐患"
     elif not has_proxy and is_overseas_ai:
@@ -795,7 +805,7 @@ def harden_window(profile_id: str, payload: dict[str, Any] | None = None) -> dic
               locale_auto = 1,
               local_fonts = ?,
               geolocation = 'auto',
-              webrtc_policy = 'proxy',
+              webrtc_policy = ?,
               chromium_hardware_concurrency = ?,
               chromium_device_memory = ?,
               chromium_canvas_noise = ?,
@@ -812,6 +822,7 @@ def harden_window(profile_id: str, payload: dict[str, Any] | None = None) -> dic
                 preset["browser_language"],
                 preset["browser_timezone"],
                 preset["local_fonts"],
+                preset["webrtc_policy"],
                 preset["chromium_hardware_concurrency"],
                 preset["chromium_device_memory"],
                 preset["chromium_canvas_noise"],
@@ -1469,7 +1480,7 @@ def export_ai_environments(
                 "geolocation_latitude": r["geolocation_latitude"],
                 "geolocation_longitude": r["geolocation_longitude"],
                 "geolocation_accuracy": float(r["geolocation_accuracy"] or 0),
-                "webrtc_policy": r["webrtc_policy"] or "proxy",
+                "webrtc_policy": r["webrtc_policy"] or ("proxy" if proxy_obj else "standard"),
                 "hardware_reporting": r["hardware_reporting"] or "standard",
                 "canvas_readback": r["canvas_readback"] or "standard",
                 "webgl_debug_info": r["webgl_debug_info"] or "standard",
@@ -1513,14 +1524,14 @@ def export_ai_environments(
 def import_ai_environments(payload: dict[str, Any]) -> dict[str, Any]:
     """Import portable AI environment bundle, standard moltskin-profiles.json, or raw Cookie JSON.
 
-    By default (`overwrite_existing=True`), if a target window (`target_profile_id`) or a matching
-    existing AI window (by name or platform) already exists, the imported fingerprint, proxy, IP lock,
-    and cookies take precedence and overwrite the existing window in-place.
+    By default (`overwrite_existing=False`), importing creates a new isolated window so existing
+    login sessions are never silently overwritten. Existing windows are updated in-place only when
+    `target_profile_id` is explicitly provided or `overwrite_existing=True` is explicitly requested.
     """
     from . import cookies as cookie_store, launcher
 
     adapt_cross_os = bool(payload.get("adapt_cross_os", False))
-    overwrite_existing = bool(payload.get("overwrite_existing", True))
+    overwrite_existing = bool(payload.get("overwrite_existing", False))
     explicit_target_id = str(payload.get("target_profile_id") or "").strip()
     fallback_plat = str(payload.get("platform") or "claude").strip().lower()
     if fallback_plat not in AI_WEB_CATALOG:
@@ -1730,9 +1741,10 @@ def import_ai_environments(payload: dict[str, Any]) -> dict[str, Any]:
                     c_canvas = int(bool(env.get("chromium_canvas_noise", fp_mode == "isolated_persona")))
                     c_audio = int(bool(env.get("chromium_audio_noise", fp_mode == "isolated_persona")))
 
-                c_webrtc = str(env.get("webrtc_policy") or "proxy")
+                default_webrtc = "proxy" if eff_proxy_id else "standard"
+                c_webrtc = str(env.get("webrtc_policy") or default_webrtc)
                 if c_webrtc not in ("standard", "proxy", "disabled"):
-                    c_webrtc = "proxy"
+                    c_webrtc = default_webrtc
                 c_geo = str(env.get("geolocation") or "auto")
                 if c_geo not in ("standard", "blocked", "auto", "custom"):
                     c_geo = "auto"
