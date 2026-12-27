@@ -59,6 +59,12 @@ class ProxyRefreshUrlRequest(BaseModel):
     refresh_url: str = Field(min_length=1, max_length=2048)
 
 
+class PreproxyProbeRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    relay_url: str | None = Field(default=None, max_length=1024)
+    channel: Literal["ipinfo", "decodo", "ipapi", "ipify"] = "ipinfo"
+
+
 class BatchProxyAssignRequest(BaseModel):
     model_config = {"extra": "forbid"}
     profile_ids: list[str] = Field(min_length=1, max_length=2000)
@@ -590,6 +596,46 @@ def get_system_proxy(probe: bool = False, channel: str = "ipinfo"):
             "system_proxy": proxy_settings.redact_proxy_url(sys_proxy),
         }
     }
+
+
+@router.get("/api/v1/network/preproxy")
+def get_preproxy_status():
+    from ..core import proxy_settings
+
+    mode = proxy_settings.normalize_relay_mode(db.get_setting("proxy_relay_mode", "auto"), default="auto")
+    raw_custom = proxy_settings.configured_relay_url()
+    parsed_custom = proxy_settings.parse_relay_url(raw_custom) if raw_custom else None
+    custom_redacted = parsed_custom["url"] if parsed_custom else ""
+    sys_redacted = proxy_settings.redact_proxy_url(proxy_checker._system_proxy_url())
+    source = "custom" if custom_redacted else ("system" if sys_redacted else "none")
+    effective = custom_redacted or sys_redacted
+    return {
+        "data": {
+            "relay_mode": mode,
+            "relay_source": source,
+            "custom_relay_url": custom_redacted,
+            "has_custom_relay_auth": bool(
+                parsed_custom and (parsed_custom.get("username") or parsed_custom.get("password"))
+            ),
+            "system_proxy_url": sys_redacted,
+            "effective_relay_url": effective,
+            "configured": bool(effective),
+        }
+    }
+
+
+@router.get("/api/v1/network/preproxy/detect")
+def detect_local_preproxies():
+    return {"data": proxy_checker.detect_local_preproxies()}
+
+
+@router.post("/api/v1/proxies/preproxy/probe")
+def probe_preproxy_endpoint(payload: PreproxyProbeRequest = Body(default_factory=PreproxyProbeRequest)):
+    try:
+        res = proxy_checker.probe_preproxy(payload.relay_url, channel=payload.channel)
+    except ValueError as exc:
+        raise HTTPException(422, detail={"code": "INVALID_PROXY_RELAY_URL", "message": str(exc)}) from exc
+    return {"data": res}
 
 
 @router.put("/api/v1/profiles/{profile_id}/proxy")

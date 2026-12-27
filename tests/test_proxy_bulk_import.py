@@ -96,3 +96,81 @@ def test_simultaneous_bulk_imports_create_only_one_endpoint(client):
     assert sum(r["created"] for r in results) == 1
     assert [s["status"] for r in results for s in r["skipped"]] == ["duplicate"] * 3
     assert len(client.get("/api/v1/proxies").json()["data"]) == 1
+
+
+def test_frontend_bulk_import_parses_clash_yaml_listeners_and_port_ranges():
+    """Verify web/js/proxies.js parses Clash listeners YAML, mixed proxies+listeners YAML, and port ranges."""
+    import json
+    from pathlib import Path
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+
+    proxies_js = (Path(__file__).resolve().parents[1] / "web" / "js" / "proxies.js").read_text(encoding="utf-8")
+    start = proxies_js.index("class ProxyImportError")
+    end = proxies_js.index("let bulkProxyDraft = null;")
+    snippet = proxies_js[start:end]
+
+    script = snippet + r"""
+const out = {};
+
+// 1. Clash YAML with both non-HTTP proxies (vless/trojan) AND listeners -> silently skips vless, imports listeners + socks5
+const fullYaml = `
+proxies:
+  - name: "美国原生01"
+    type: vless
+    server: example.com
+    port: 443
+  - name: "直连SOCKS落地"
+    type: socks5
+    server: 198.51.100.20
+    port: 1080
+    username: u1
+    password: "p1"
+listeners:
+  - name: us-1
+    type: mixed
+    port: 42001
+    listen: 0.0.0.0
+    proxy: 美国原生01
+  - { name: jp-1, type: socks, port: 42002, proxy: 日本节点A }
+`;
+out.fullYaml = parseProxyImport(fullYaml, []);
+
+// 2. Proxies-only YAML with vless -> emits helpful hint
+out.vlessOnly = parseProxyImport(`proxies:\n  - { name: hk1, type: vless, server: a.test, port: 443 }`, []);
+
+// 3. Port range expansion with prefix
+out.portRange = parseProxyImport("socks5://127.0.0.1:42001-42003#美区节点\n127.0.0.1:42002", []);
+
+// 4. Oversized port range rejected cleanly
+out.tooBig = parseProxyImport("127.0.0.1:40000-40600", []);
+
+console.log(JSON.stringify(out));
+"""
+    proc = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True)
+    res = json.loads(proc.stdout)
+
+    full_valid = [r for r in res["fullYaml"] if r["status"] == "valid"]
+    assert len(full_valid) == 3
+    assert [r["item"]["name"] for r in full_valid] == ["直连SOCKS落地", "美国原生01", "日本节点A"]
+    assert [(r["item"]["protocol"], r["item"]["host"], r["item"]["port"]) for r in full_valid] == [
+        ("socks5", "198.51.100.20", 1080),
+        ("http", "127.0.0.1", 42001),
+        ("socks5", "127.0.0.1", 42002),
+    ]
+    assert len([r for r in res["fullYaml"] if r["status"] == "invalid"]) == 0
+
+    assert len(res["vlessOnly"]) == 1 and res["vlessOnly"][0]["status"] == "invalid"
+    assert "前置代理" in res["vlessOnly"][0]["reason"]
+
+    pr = res["portRange"]
+    assert [r["status"] for r in pr] == ["valid", "valid", "valid", "valid"]  # 42001-42003 are socks5, 42002 is http
+    assert [r["item"]["name"] for r in pr[:3]] == ["美区节点 :42001", "美区节点 :42002", "美区节点 :42003"]
+    assert len({r["batchLine"] for r in pr}) == 4
+
+    assert len(res["tooBig"]) == 1 and res["tooBig"][0]["status"] == "invalid"
+    assert "500" in res["tooBig"][0]["reason"]

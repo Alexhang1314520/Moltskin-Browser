@@ -613,3 +613,107 @@ def test_proxy_check_reports_exit_ip_duplicate_usage_and_excludes_self(data_dir,
         ).raise_for_status().json()["data"]
         assert r_dup2["exit_ip_usage"]["profile_count"] == 2
         assert [x["name"] for x in r_dup2["exit_ip_usage"]["profiles"]] == ["muse_1", "muse_3"]
+
+
+def test_custom_preproxy_settings_encryption_probe_detect_and_bridge(data_dir, monkeypatch):
+    """Custom pre-proxy works without OS system proxy, encrypts credentials at rest, and resolves in ProxyBridge."""
+    from moltskin.services.core import proxy_bridge, proxy_settings
+    from moltskin.services.core.secret_store import is_encrypted
+
+    db.init_db()
+    # OS system proxy is OFF
+    monkeypatch.setattr(proxy_checker, "_system_proxy_url", lambda: None)
+    monkeypatch.setattr(proxy_settings, "system_proxy_url", lambda: None)
+    monkeypatch.setattr(proxy_checker, "_is_loopback_port_open", lambda port, timeout=0.15: port in (7897, 10808))
+
+    headers = {"Authorization": f"Bearer {get_token()}"}
+    with TestClient(main.app, headers=headers) as client:
+        # 1. Local port scanner detects Clash Verge (7897) & v2rayN (10808)
+        det = client.get("/api/v1/network/preproxy/detect").raise_for_status().json()["data"]
+        assert [c["port"] for c in det["candidates"]] == [7897, 10808]
+        assert det["candidates"][0]["url"] == "http://127.0.0.1:7897"
+
+        # 2. Save shorthand custom pre-proxy (`127.0.0.1:7897`) without OS system proxy
+        saved = client.put(
+            "/api/v1/settings",
+            json={"proxy_relay_mode": "always", "proxy_relay_url": "127.0.0.1:7897"},
+        ).raise_for_status().json()["data"]
+        assert saved["proxy_relay_mode"] == "always"
+        assert saved["proxy_relay_url"] == "http://127.0.0.1:7897"
+        assert saved["proxy_relay_source"] == "custom"
+        assert saved["effective_relay_url"] == "http://127.0.0.1:7897"
+        assert saved["has_proxy_relay_auth"] is False
+
+        # ProxyBridge resolves custom pre-proxy automatically for public residential targets
+        br = proxy_bridge.ProxyBridge(
+            {"protocol": "socks5", "host": "48.45.79.140", "port": 10001},
+            relay_mode="always",
+        )
+        resolved = br._resolve_relay()
+        assert resolved is not None and resolved["host"] == "127.0.0.1" and resolved["port"] == 7897
+
+        # Loopback Clash listener targets (e.g. 127.0.0.1:42001) are never double-relayed through 7897
+        br_local = proxy_bridge.ProxyBridge(
+            {"protocol": "http", "host": "127.0.0.1", "port": 42001},
+            relay_mode="always",
+        )
+        assert br_local._resolve_relay() is None
+
+        # 3. Authenticated custom pre-proxy is encrypted in SQLite, redacted in API, and preserved on re-save
+        saved_auth = client.put(
+            "/api/v1/settings",
+            json={"proxy_relay_url": "socks5://alice:s3cr3tPass@127.0.0.1:10808"},
+        ).raise_for_status().json()["data"]
+        assert saved_auth["proxy_relay_url"] == "socks5://127.0.0.1:10808"
+        assert saved_auth["has_proxy_relay_auth"] is True
+        assert "s3cr3tPass" not in str(saved_auth)
+        raw_stored = db.get_setting("proxy_relay_url", "")
+        assert is_encrypted(raw_stored) and "s3cr3tPass" not in raw_stored
+
+        # Resubmitting the redacted URL preserves existing credentials
+        resaved = client.put(
+            "/api/v1/settings",
+            json={"proxy_relay_url": "socks5://127.0.0.1:10808"},
+        ).raise_for_status().json()["data"]
+        assert resaved["has_proxy_relay_auth"] is True
+        assert proxy_settings.configured_relay_url() == "socks5://alice:s3cr3tPass@127.0.0.1:10808"
+
+        # GET /api/v1/network/preproxy returns redacted state without leaking secrets
+        st = client.get("/api/v1/network/preproxy").raise_for_status().json()["data"]
+        assert st["relay_source"] == "custom"
+        assert st["custom_relay_url"] == "socks5://127.0.0.1:10808"
+        assert st["has_custom_relay_auth"] is True
+        assert "s3cr3tPass" not in str(st)
+
+        # 4. Invalid URLs are rejected with 422
+        for bad_url in ("ftp://127.0.0.1:7897", "http://127.0.0.1:99999", "not a proxy url"):
+            r_bad = client.put("/api/v1/settings", json={"proxy_relay_url": bad_url})
+            assert r_bad.status_code == 422
+            assert r_bad.json()["error"]["code"] == "INVALID_PROXY_RELAY_URL"
+
+        # 5. Probe endpoint validates URL and delegates to probe_preproxy
+        monkeypatch.setattr(
+            proxy_checker,
+            "probe_preproxy",
+            lambda relay_url=None, channel="ipinfo": {
+                "configured": True,
+                "status": "ok",
+                "relay_source": "custom",
+                "relay_url": "http://127.0.0.1:7897",
+                "system_proxy": "http://127.0.0.1:7897",
+                "exit_ip": "203.0.113.9",
+                "country": "JP",
+                "city": "Tokyo",
+                "latency_ms": 62,
+                "error": None,
+            },
+        )
+        p_ok = client.post("/api/v1/proxies/preproxy/probe", json={"relay_url": "127.0.0.1:7897"})
+        assert p_ok.status_code == 200
+        assert p_ok.json()["data"]["exit_ip"] == "203.0.113.9"
+
+        # 6. Clearing proxy_relay_url falls back to system / none
+        cleared = client.put("/api/v1/settings", json={"proxy_relay_url": ""}).raise_for_status().json()["data"]
+        assert cleared["proxy_relay_url"] == ""
+        assert cleared["proxy_relay_source"] == "none"
+        assert cleared["has_proxy_relay_auth"] is False

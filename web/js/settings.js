@@ -258,7 +258,8 @@ async function loadSettings() {
     if ($("sProxyExternalIntel")) $("sProxyExternalIntel").value = String(Boolean(s.proxy_external_intel_enabled));
     state.directIpProbeEnabled = s.direct_ip_probe_enabled !== false;
     if ($("sProxyRelayMode")) $("sProxyRelayMode").value = s.proxy_relay_mode || "auto";
-    syncProxyRelayStatusUi(s.system_proxy_url || null);
+    if ($("sProxyRelayUrl")) $("sProxyRelayUrl").value = s.proxy_relay_url || "";
+    syncProxyRelayStatusUi(s.system_proxy_url || null, null, s);
     $("sPortScan").value = String(s.port_scan_protection ?? true);
     $("sPortScanAllow").value = s.port_scan_allowlist ?? "";
     if ($("sAiBlockSecretRoutes")) $("sAiBlockSecretRoutes").value = String(s.ai_block_external_secret_routes !== false);
@@ -1377,8 +1378,26 @@ if ($("sWidevineMode")) {
   $("sWidevineMode").addEventListener("change", () => syncWidevineUi(settingsCache?.widevine_status || null));
 }
 
-function syncProxyRelayStatusUi(systemProxyUrl, probeResult = null) {
+function syncProxyRelayStatusUi(systemProxyUrl, probeResult = null, settingsObj = null) {
   const el = $("sProxyRelayStatus");
+  const cfg = settingsObj || settingsCache || {};
+  const customUrl = String(
+    ($("sProxyRelayUrl") ? $("sProxyRelayUrl").value : cfg.proxy_relay_url) || "",
+  ).trim();
+  const mode = String(
+    ($("sProxyRelayMode") ? $("sProxyRelayMode").value : cfg.proxy_relay_mode) || "auto",
+  );
+  if (typeof renderProxyPreproxyBar === "function" && settingsObj) {
+    renderProxyPreproxyBar({
+      relay_mode: settingsObj.proxy_relay_mode || "auto",
+      relay_source: settingsObj.proxy_relay_source || (settingsObj.proxy_relay_url ? "custom" : (systemProxyUrl ? "system" : "none")),
+      custom_relay_url: settingsObj.proxy_relay_url || "",
+      has_custom_relay_auth: Boolean(settingsObj.has_proxy_relay_auth),
+      system_proxy_url: systemProxyUrl || null,
+      effective_relay_url: settingsObj.effective_relay_url || settingsObj.proxy_relay_url || systemProxyUrl || null,
+      configured: Boolean(settingsObj.effective_relay_url || settingsObj.proxy_relay_url || systemProxyUrl),
+    });
+  }
   if (!el) return;
   const setText = (text, color = "") => {
     el.textContent = text;
@@ -1386,29 +1405,77 @@ function syncProxyRelayStatusUi(systemProxyUrl, probeResult = null) {
   };
   if (probeResult) {
     if (!probeResult.configured) {
-      setText("当前未检测到本机系统代理", "var(--warn, #b45309)");
+      setText(probeResult.error || "未配置自定义前置代理，且未检测到本机系统代理", "var(--warn, #b45309)");
       return;
     }
+    const target = probeResult.relay_url || probeResult.system_proxy || "";
+    const srcLabel = probeResult.relay_source === "custom" ? "自定义前置代理" : "系统代理";
     if (probeResult.status === "ok" || probeResult.status === "slow") {
       const geo = [countryNameZh(probeResult.country), probeResult.city].filter(Boolean).join(" · ");
       const ms = probeResult.latency_ms != null ? ` · ${probeResult.latency_ms}ms` : "";
       setText(
-        `系统代理可用：${probeResult.system_proxy} → ${probeResult.exit_ip || ""}${geo ? "（" + geo + "）" : ""}${ms}`,
+        `${srcLabel}可用：${target} → ${probeResult.exit_ip || ""}${geo ? "（" + geo + "）" : ""}${ms}`,
         "var(--ok, #059669)",
       );
       return;
     }
     setText(
-      `系统代理不可用：${probeResult.system_proxy || ""}（${probeResult.error || "连接失败"}）`,
+      `${srcLabel}不可用：${target}（${probeResult.error || "连接失败"}）`,
       "var(--danger, #dc2626)",
     );
     return;
   }
-  if (systemProxyUrl) {
-    setText(`当前已检测到本机系统代理：${systemProxyUrl}`, "var(--ok, #059669)");
-  } else {
-    setText("当前未检测到本机系统代理（仅在代理软件开启系统代理时生效）", "");
+  if (mode === "off") {
+    setText("已关闭前置代理中转（所有目标代理均直接连接）", "");
+    return;
   }
+  if (customUrl) {
+    setText(`当前使用自定义前置代理：${customUrl}（无需开启系统代理或 TUN）`, "var(--ok, #059669)");
+  } else if (systemProxyUrl) {
+    setText(`当前自动跟随本机系统代理：${systemProxyUrl}`, "var(--ok, #059669)");
+  } else {
+    setText("未检测到系统代理；可在上方直接填写本机代理端口（如 127.0.0.1:7897）或点击扫描", "");
+  }
+}
+
+if ($("sDetectPreproxyBtn")) {
+  $("sDetectPreproxyBtn").addEventListener("click", async () => {
+    const btn = $("sDetectPreproxyBtn");
+    const box = $("sDetectedPreproxyChips");
+    btn.disabled = true;
+    btn.textContent = "扫描中…";
+    try {
+      const res = await api("/network/preproxy/detect");
+      const list = Array.isArray(res?.candidates) ? res.candidates : [];
+      if (!box) return;
+      if (!list.length) {
+        box.hidden = true;
+        box.replaceChildren();
+        toast("未探测到运行中的本机代理端口，请先启动 Clash / Surge / v2rayN", true);
+        return;
+      }
+      box.hidden = false;
+      box.innerHTML = list.map((c) => (
+        `<button type="button" class="preproxy-chip" data-fill-preproxy="${esc(c.url)}"><code>${esc(c.url)}</code><span>${esc(c.label)}</span></button>`
+      )).join("");
+      toast(`发现 ${list.length} 个本机代理端口，点击即可填入`);
+    } catch (err) {
+      toast(err.message || "扫描失败", true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "扫描本机端口";
+    }
+  });
+}
+
+if ($("sDetectedPreproxyChips")) {
+  $("sDetectedPreproxyChips").addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-fill-preproxy]");
+    if (!chip || !$("sProxyRelayUrl")) return;
+    $("sProxyRelayUrl").value = chip.dataset.fillPreproxy || "";
+    syncProxyRelayStatusUi(settingsCache?.system_proxy_url || null);
+    toast(`已填入前置代理：${chip.dataset.fillPreproxy}`);
+  });
 }
 
 if ($("sCheckSystemProxyBtn")) {
@@ -1417,18 +1484,22 @@ if ($("sCheckSystemProxyBtn")) {
     btn.disabled = true;
     btn.textContent = "检测中…";
     try {
-      const res = await api("/network/system-proxy?probe=true");
-      syncProxyRelayStatusUi(res?.system_proxy || null, res);
+      const inputUrl = $("sProxyRelayUrl") ? $("sProxyRelayUrl").value.trim() : "";
+      const res = await api("/proxies/preproxy/probe", {
+        method: "POST",
+        body: JSON.stringify({ relay_url: inputUrl || null }),
+      });
+      syncProxyRelayStatusUi(settingsCache?.system_proxy_url || null, res);
       if (res?.status === "ok" || res?.status === "slow") {
-        toast(`系统代理可用：${res.exit_ip || res.system_proxy}`);
+        toast(`前置代理可用：${res.exit_ip || res.relay_url}`);
       } else {
-        toast(res?.error || "系统代理不可用", true);
+        toast(res?.error || "前置代理不可用", true);
       }
     } catch (err) {
       toast(err.message || "检测失败", true);
     } finally {
       btn.disabled = false;
-      btn.textContent = "检测系统代理";
+      btn.textContent = "检测前置代理";
     }
   });
 }
@@ -1449,6 +1520,7 @@ $("saveSettings").onclick = async () => {
       direct_ip_probe_enabled: $("sDirectIpProbe") ? $("sDirectIpProbe").value === "true" : true,
       proxy_external_intel_enabled: $("sProxyExternalIntel") ? $("sProxyExternalIntel").value === "true" : false,
       proxy_relay_mode: $("sProxyRelayMode") ? $("sProxyRelayMode").value : "auto",
+      proxy_relay_url: $("sProxyRelayUrl") ? $("sProxyRelayUrl").value.trim() : "",
       port_scan_protection: $("sPortScan").value === "true",
       port_scan_allowlist: $("sPortScanAllow").value.trim(),
       ai_block_external_secret_routes: $("sAiBlockSecretRoutes") ? $("sAiBlockSecretRoutes").value === "true" : true,
@@ -1462,7 +1534,8 @@ $("saveSettings").onclick = async () => {
     if (saved) {
       settingsCache = saved;
       if (saved.widevine_status) syncWidevineUi(saved.widevine_status, Boolean(saved.widevine_auto_migrated_notice));
-      syncProxyRelayStatusUi(saved.system_proxy_url || null);
+      if ($("sProxyRelayUrl")) $("sProxyRelayUrl").value = saved.proxy_relay_url || "";
+      syncProxyRelayStatusUi(saved.system_proxy_url || null, null, saved);
     }
     const directProbeOn = $("sDirectIpProbe") ? $("sDirectIpProbe").value === "true" : true;
     state.directIpProbeEnabled = directProbeOn;
@@ -4229,7 +4302,10 @@ async function refresh({ silent = false, background = false } = {}) {
       setNavBadge("navProxies", state.proxies.length);
       setNavBadge("navExtensions", state.extensions.length);
       setNavBadge("navSchedules", state.schedules.filter(s => s.enabled).length);
-      if (state.page === "proxies") renderProxies();
+      if (state.page === "proxies") {
+        renderProxies();
+        if (initial && typeof loadPreproxyStatus === "function") loadPreproxyStatus();
+      }
       if (state.page === "extensions") renderExtensions();
       if (state.page === "schedules") renderSchedules();
       if (state.page === "settings") renderAiSecurityProfiles();

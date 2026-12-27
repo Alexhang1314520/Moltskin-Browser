@@ -128,9 +128,9 @@ def routed_proxy_url(proxy_url: str | None):
     relay_mode = proxy_settings.normalize_relay_mode(
         db.get_setting("proxy_relay_mode", "auto"), default="auto"
     )
-    sys_proxy = _system_proxy_url()
-    if relay_mode != "off" and sys_proxy and proxy_settings.can_relay_target(host, int(port), sys_proxy):
-        bridge = ProxyBridge(proxy_cfg, relay_mode=relay_mode, relay_url=sys_proxy).start()
+    eff_relay = proxy_settings.configured_relay_url() or _system_proxy_url()
+    if relay_mode != "off" and eff_relay and proxy_settings.can_relay_target(host, int(port), eff_relay):
+        bridge = ProxyBridge(proxy_cfg, relay_mode=relay_mode, relay_url=eff_relay).start()
         try:
             yield bridge.url
         finally:
@@ -726,7 +726,9 @@ def check_proxy(
             relay_mode if relay_mode is not None else db.get_setting("proxy_relay_mode", "auto"),
             default="auto",
         )
-        sys_proxy = relay_url if relay_url is not None else _system_proxy_url()
+        custom_relay = None if relay_url is not None else proxy_settings.configured_relay_url()
+        sys_proxy = relay_url if relay_url is not None else (custom_relay or _system_proxy_url())
+        relay_source = "custom" if (relay_url is None and custom_relay) else ("system" if sys_proxy else "none")
         can_relay = proxy_settings.can_relay_target(
             clean_host, int(port), sys_proxy, allow_local=allow_local_relay
         )
@@ -803,6 +805,9 @@ def check_proxy(
     )
     result["via_system_proxy"] = via_system_proxy
     result["system_proxy"] = proxy_settings.redact_proxy_url(sys_proxy) if via_system_proxy else None
+    result["relay_source"] = (
+        ("custom" if preproxy_port is not None else relay_source) if via_system_proxy else None
+    )
     return result
 
 
@@ -1056,6 +1061,138 @@ def check_system_proxy(*, channel: str = "ipinfo", timeout: float = 5.0) -> dict
     result["configured"] = True
     result["system_proxy"] = redacted
     return result
+
+
+def probe_preproxy(
+    relay_url: str | None = None,
+    *,
+    channel: str = "ipinfo",
+    timeout: float = 5.0,
+) -> dict[str, Any]:
+    """Probe connectivity through an explicit pre-proxy URL, saved custom pre-proxy, or OS system proxy."""
+    explicit = str(relay_url or "").strip()
+    if explicit:
+        target_url = proxy_settings.validate_custom_relay_url(explicit)
+        source = "custom"
+    else:
+        custom = proxy_settings.configured_relay_url()
+        if custom:
+            target_url = custom
+            source = "custom"
+        else:
+            sys_url = _system_proxy_url()
+            target_url = sys_url or ""
+            source = "system" if sys_url else "none"
+
+    redacted = proxy_settings.redact_proxy_url(target_url) if target_url else None
+    if not target_url:
+        return {
+            "configured": False,
+            "status": "unconfigured",
+            "relay_source": "none",
+            "relay_url": None,
+            "system_proxy": None,
+            "exit_ip": None,
+            "country": None,
+            "region": None,
+            "city": None,
+            "timezone": None,
+            "locale": None,
+            "latency_ms": None,
+            "error": "未配置自定义前置代理，且未检测到本机系统代理（可直接填写如 127.0.0.1:7897）",
+        }
+    chan = (channel or "ipinfo").strip().lower() or "ipinfo"
+    probe_urls = _probe_urls_for_channel(chan)
+    parsed, latency_ms, last_error = _race_direct_probe_urls(
+        probe_urls,
+        candidate_proxy=target_url,
+        timeout=timeout,
+    )
+    if parsed is None or latency_ms is None:
+        return {
+            "configured": True,
+            "status": "failed",
+            "relay_source": source,
+            "relay_url": redacted,
+            "system_proxy": redacted,
+            "exit_ip": None,
+            "country": None,
+            "region": None,
+            "city": None,
+            "timezone": None,
+            "locale": None,
+            "latency_ms": None,
+            "error": last_error or f"无法通过前置代理（{redacted}）访问外网",
+        }
+    result = _enrich_with_local_geo(
+        parsed,
+        latency_ms,
+        allow_external_intel=(chan != "ipify"),
+        proxy_url=target_url,
+        require_proxy=True,
+    )
+    result["configured"] = True
+    result["relay_source"] = source
+    result["relay_url"] = redacted
+    result["system_proxy"] = redacted
+    return result
+
+
+def _is_loopback_port_open(port: int, timeout: float = 0.15) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", int(port)), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def detect_local_preproxies(*, timeout: float = 0.15) -> dict[str, Any]:
+    """Fast loopback-only scan for listening local proxy ports (Clash Verge / Clash / Surge / v2rayN)."""
+    sys_url = _system_proxy_url()
+    sys_parsed = proxy_settings.parse_relay_url(sys_url) if sys_url else None
+    found: list[dict[str, Any]] = []
+    seen_ports: set[int] = set()
+
+    if sys_parsed and sys_parsed["host"].strip("[]").lower() in ("127.0.0.1", "localhost", "::1"):
+        sp = int(sys_parsed["port"])
+        if _is_loopback_port_open(sp, timeout=timeout):
+            seen_ports.add(sp)
+            found.append({
+                "url": f"{sys_parsed['protocol']}://127.0.0.1:{sp}",
+                "protocol": sys_parsed["protocol"],
+                "host": "127.0.0.1",
+                "port": sp,
+                "label": "当前系统代理",
+                "is_system_proxy": True,
+            })
+
+    candidates = [c for c in proxy_settings.LOCAL_PREPROXY_CANDIDATES if c[0] not in seen_ports]
+    open_ports: set[int] = set()
+    if candidates:
+        with ThreadPoolExecutor(max_workers=min(12, len(candidates))) as pool:
+            futs = {pool.submit(_is_loopback_port_open, port, timeout): port for port, _, _ in candidates}
+            for fut in as_completed(futs):
+                try:
+                    if fut.result():
+                        open_ports.add(futs[fut])
+                except Exception:  # noqa: BLE001
+                    pass
+
+    for port, proto, label in candidates:
+        if port in open_ports:
+            found.append({
+                "url": f"{proto}://127.0.0.1:{port}",
+                "protocol": proto,
+                "host": "127.0.0.1",
+                "port": port,
+                "label": label,
+                "is_system_proxy": False,
+            })
+
+    return {
+        "system_proxy_url": proxy_settings.redact_proxy_url(sys_url),
+        "candidates": found,
+    }
 
 
 def check_and_save(

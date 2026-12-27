@@ -12,6 +12,20 @@ from urllib.parse import unquote, urlsplit
 from urllib.request import getproxies
 
 VALID_PROXY_RELAY_MODES: tuple[str, ...] = ("auto", "always", "off")
+LOCAL_PREPROXY_CANDIDATES: tuple[tuple[int, str, str], ...] = (
+    (7897, "http", "Clash Verge / Mihomo 混合端口"),
+    (7890, "http", "Clash 混合端口"),
+    (7891, "socks5", "Clash SOCKS5 端口"),
+    (7893, "http", "Clash Meta 混合端口"),
+    (10808, "socks5", "v2rayN SOCKS5 端口"),
+    (10809, "http", "v2rayN HTTP 端口"),
+    (6152, "http", "Surge HTTP 端口"),
+    (6153, "socks5", "Surge SOCKS5 端口"),
+    (2080, "socks5", "Nekoray / sing-box 端口"),
+    (20170, "socks5", "v2rayA SOCKS5 端口"),
+    (1087, "http", "Shadowsocks / V2Ray HTTP 端口"),
+    (1080, "socks5", "本地 SOCKS5 端口"),
+)
 _RELAY_HINT_TTL_SEC = 300.0
 _relay_hint_lock = Lock()
 _relay_hint_cache: dict[tuple[str, int], float] = {}
@@ -130,6 +144,92 @@ def parse_relay_url(raw_url: str | None) -> dict[str, Any] | None:
 def redact_proxy_url(raw_url: str | None) -> str | None:
     parsed = parse_relay_url(raw_url)
     return parsed["url"] if parsed else None
+
+
+def validate_custom_relay_url(raw_url: str | None) -> str:
+    """Validate and canonicalize an explicit custom pre-proxy URL (empty string clears it)."""
+    from urllib.parse import quote
+
+    text = str(raw_url or "").strip()
+    if not text:
+        return ""
+    if len(text) > 1024 or re.search(r"[\x00-\x1f\x7f-\x9f\s]", text):
+        raise ValueError("前置代理地址格式无效（不能包含空格或控制字符）")
+    parsed = parse_relay_url(text)
+    if parsed is None:
+        raise ValueError("前置代理地址无效，请填写如 http://127.0.0.1:7897 或 socks5://127.0.0.1:7890")
+    try:
+        clean_host = normalize_host(parsed["host"])
+    except ValueError as exc:
+        raise ValueError(f"前置代理主机无效：{exc}") from exc
+    username = parsed["username"]
+    password = parsed["password"]
+    if password and not username:
+        raise ValueError("前置代理填写密码时需要同时提供用户名")
+    if username and ":" in username and parsed["protocol"] != "socks5":
+        raise ValueError("HTTP 前置代理用户名不能包含冒号")
+    auth = ""
+    if username:
+        enc_u = quote(username, safe="")
+        enc_p = quote(password or "", safe="")
+        auth = f"{enc_u}:{enc_p}@" if password is not None else f"{enc_u}@"
+    return f"{parsed['protocol']}://{auth}{clean_host}:{int(parsed['port'])}"
+
+
+def encrypt_relay_url(raw_url: str | None) -> str:
+    """Validate and encrypt a custom pre-proxy URL before storing in SQLite."""
+    from .secret_store import encrypt
+
+    clean = validate_custom_relay_url(raw_url)
+    if not clean:
+        return ""
+    return encrypt(clean) or ""
+
+
+def decrypt_relay_url(stored: str | None) -> str:
+    """Decrypt a stored custom pre-proxy URL (transparently accepting plaintext values)."""
+    from .secret_store import decrypt
+
+    raw = str(stored or "").strip()
+    if not raw:
+        return ""
+    if "://" in raw and raw.split("://", 1)[0].lower() in ("http", "https", "socks", "socks5", "socks5h"):
+        return raw
+    try:
+        return (decrypt(raw) or "").strip()
+    except ValueError:
+        return ""
+
+
+def configured_relay_url() -> str | None:
+    """Return the decrypted user-configured custom pre-proxy URL, or None if not set."""
+    from . import db
+
+    try:
+        stored = db.get_setting("proxy_relay_url", "")
+    except Exception:  # noqa: BLE001 - safe before DB init
+        return None
+    raw = decrypt_relay_url(stored)
+    if not raw:
+        return None
+    parsed = parse_relay_url(raw)
+    return raw if parsed else None
+
+
+def effective_relay_url(*, system_proxy_override: str | None = None) -> tuple[str | None, str]:
+    """Resolve the active pre-proxy URL and its source ('custom' | 'system' | 'none')."""
+    custom = configured_relay_url()
+    if custom:
+        return custom, "custom"
+    sys_url = system_proxy_override if system_proxy_override is not None else system_proxy_url()
+    if sys_url:
+        return sys_url, "system"
+    return None, "none"
+
+
+def clear_all_relay_hints() -> None:
+    with _relay_hint_lock:
+        _relay_hint_cache.clear()
 
 
 def is_local_or_non_global_host(host: str) -> bool:

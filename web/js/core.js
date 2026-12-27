@@ -531,6 +531,13 @@ function openModal(id, initialFocus = null) {
 function closeModal(id, result = null) {
   const dialog = $(id);
   if (!dialog.open) return;
+  if (id === "preproxyMask") {
+    if ($("preproxyProbeResult")) $("preproxyProbeResult").hidden = true;
+    if ($("preproxyDetectedList")) {
+      $("preproxyDetectedList").hidden = true;
+      $("preproxyDetectedList").replaceChildren();
+    }
+  }
   if (id === "bulkProxyMask") {
     if (bulkProxyDraft?.saving) return;
     bulkProxyDraft = null;
@@ -753,7 +760,10 @@ function go(page) {
   closePop();
   if (page === "logs") loadLogs();
   if (page === "trash" && typeof window.loadTrash === "function") window.loadTrash();
-  if (page === "proxies") renderProxies();
+  if (page === "proxies") {
+    renderProxies();
+    if (typeof loadPreproxyStatus === "function") loadPreproxyStatus();
+  }
   if (page === "settings") { loadSettings(); if (typeof window.loadTeamSync === "function") window.loadTeamSync(); }
   if (page === "extensions") { renderExtensions(); loadExtensions(); }
   if (page === "vault" && typeof window.loadVault === "function") { window.loadVault(); }

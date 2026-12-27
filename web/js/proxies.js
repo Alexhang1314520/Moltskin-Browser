@@ -246,7 +246,11 @@ function formatProbeSummary(res, isDirect = false) {
   const pur = res.ip_type_label && res.purity_score != null
     ? ` · ${res.ip_type_label} (${res.purity_score}分 · ${res.usage_label || ""})`
     : "";
-  const relayTag = !isDirect && res.via_system_proxy ? " · 经系统代理中转" : "";
+  const relayTag = !isDirect && res.via_system_proxy
+    ? (res.relay_source === "custom"
+      ? ` · 经前置代理中转${res.system_proxy ? ` (${res.system_proxy})` : ""}`
+      : " · 经系统代理中转")
+    : "";
   return `✓ ${isDirect ? "本机出口" : "代理可用"}：${res.exit_ip}${loc ? " · " + loc : ""}${tz}${ms}${pur}${relayTag}`;
 }
 
@@ -1240,8 +1244,397 @@ $("qpConfirmBtn").onclick = async () => {
   }
 };
 
+/* ---------------- 前置代理（代理 IP 页状态条 + 配置弹窗） ---------------- */
+let _preproxyState = null;
+
+function renderProxyPreproxyBar(info) {
+  if (info) _preproxyState = info;
+  const st = _preproxyState;
+  const pill = $("proxyPagePreproxyPill");
+  const summary = $("proxyPagePreproxySummary");
+  const sub = $("proxyPagePreproxySub");
+  const testBtn = $("proxyPageTestPreproxyBtn");
+  if (!pill || !summary || !sub || !st) return;
+  const modeLabel = st.relay_mode === "always" ? "始终中转" : (st.relay_mode === "off" ? "已关闭" : "智能中转");
+  pill.classList.remove("is-off", "is-warn");
+  if (st.relay_mode === "off") {
+    pill.classList.add("is-off");
+    summary.textContent = "前置代理已关闭（直连目标代理）";
+    sub.textContent = "如需经 Clash / Surge / v2rayN 中转再连静态住宅 IP，点击右侧配置";
+    if (testBtn) testBtn.disabled = true;
+    return;
+  }
+  if (testBtn) testBtn.disabled = false;
+  if (st.relay_source === "custom" && st.custom_relay_url) {
+    summary.textContent = `${modeLabel} · 自定义前置 ${st.custom_relay_url}`;
+    sub.textContent = "无需开 TUN 或系统代理，静态住宅 / 海外落地 IP 自动经此通道链式转发";
+  } else if (st.relay_source === "system" && st.system_proxy_url) {
+    summary.textContent = `${modeLabel} · 跟随系统代理 ${st.system_proxy_url}`;
+    sub.textContent = "海外落地 IP 自动经本机系统代理转发，无需开 TUN 模式（也可切换为手动指定端口）";
+  } else {
+    pill.classList.add("is-warn");
+    summary.textContent = `${modeLabel} · 未检测到系统代理`;
+    sub.textContent = "若不想开系统代理或 TUN，点右侧「配置前置代理」一键扫描 Clash 7897 等本机端口";
+  }
+}
+
+async function loadPreproxyStatus() {
+  try {
+    const info = await api("/network/preproxy");
+    renderProxyPreproxyBar(info);
+    return info;
+  } catch (_) {
+    return null;
+  }
+}
+
+function _syncPreproxyModalFields() {
+  const mode = $("preproxyMode")?.value || "auto";
+  const source = $("preproxySource")?.value || "system";
+  if ($("preproxySourceField")) $("preproxySourceField").hidden = mode === "off";
+  if ($("preproxyCustomBox")) $("preproxyCustomBox").hidden = mode === "off" || source !== "custom";
+  if ($("preproxyProbeBtn")) $("preproxyProbeBtn").disabled = mode === "off";
+}
+
+function _populatePreproxyPoolSelect() {
+  const sel = $("preproxyPoolSelect");
+  const row = $("preproxyPoolRow");
+  if (!sel || !row) return;
+  const list = state.proxies || [];
+  row.hidden = !list.length;
+  sel.innerHTML = `<option value="">— 从代理池快捷填入 —</option>` + list.map((p) => {
+    const url = `${p.protocol}://${p.host}:${p.port}`;
+    return `<option value="${esc(url)}">${esc(p.name || url)} (${esc(url)})</option>`;
+  }).join("");
+}
+
+async function openPreproxyModal() {
+  const info = (await loadPreproxyStatus()) || _preproxyState || {
+    relay_mode: "auto",
+    relay_source: "none",
+    custom_relay_url: "",
+    has_custom_relay_auth: false,
+    system_proxy_url: null,
+  };
+  if ($("preproxyMode")) $("preproxyMode").value = info.relay_mode || "auto";
+  const useCustom = Boolean(info.custom_relay_url);
+  if ($("preproxySource")) $("preproxySource").value = useCustom ? "custom" : "system";
+  if ($("preproxyUrlInput")) $("preproxyUrlInput").value = info.custom_relay_url || "";
+  if ($("preproxySystemHint")) {
+    $("preproxySystemHint").textContent = info.system_proxy_url
+      ? `当前已检测到本机系统代理：${info.system_proxy_url}`
+      : "当前未检测到系统代理；建议选「手动指定」并点「扫描本机端口」直连 Clash Verge 7897 等端口。";
+  }
+  if ($("preproxyAuthNote")) $("preproxyAuthNote").hidden = !info.has_custom_relay_auth;
+  if ($("preproxyProbeResult")) $("preproxyProbeResult").hidden = true;
+  if ($("preproxyDetectedList")) {
+    $("preproxyDetectedList").hidden = true;
+    $("preproxyDetectedList").replaceChildren();
+  }
+  _populatePreproxyPoolSelect();
+  _syncPreproxyModalFields();
+  openModal("preproxyMask", useCustom ? $("preproxyUrlInput") : $("preproxyMode"));
+}
+
+if ($("preproxyMode")) $("preproxyMode").addEventListener("change", _syncPreproxyModalFields);
+if ($("preproxySource")) $("preproxySource").addEventListener("change", () => {
+  _syncPreproxyModalFields();
+  if ($("preproxySource").value === "custom" && $("preproxyUrlInput") && !$("preproxyUrlInput").value.trim()) {
+    $("preproxyScanBtn")?.click();
+  }
+});
+if ($("preproxyPoolSelect")) {
+  $("preproxyPoolSelect").addEventListener("change", () => {
+    const val = $("preproxyPoolSelect").value;
+    if (val && $("preproxyUrlInput")) {
+      $("preproxyUrlInput").value = val;
+      $("preproxyPoolSelect").value = "";
+    }
+  });
+}
+if ($("proxyPageConfigPreproxyBtn")) $("proxyPageConfigPreproxyBtn").onclick = openPreproxyModal;
+
+if ($("proxyPageTestPreproxyBtn")) {
+  $("proxyPageTestPreproxyBtn").onclick = async () => {
+    const btn = $("proxyPageTestPreproxyBtn");
+    btn.disabled = true;
+    try {
+      const res = await api("/proxies/preproxy/probe", { method: "POST", body: JSON.stringify({}) });
+      if (res?.status === "ok" || res?.status === "slow") {
+        const geo = [countryNameZh(res.country), res.city].filter(Boolean).join(" · ");
+        toast(`前置代理可用：${res.relay_url} → ${res.exit_ip}${geo ? " · " + geo : ""}${res.latency_ms != null ? " · " + res.latency_ms + "ms" : ""}`);
+      } else {
+        toast(res?.error || "前置代理不可用", true);
+      }
+    } catch (err) {
+      toast(err.message || "前置代理检测失败", true);
+    } finally {
+      btn.disabled = (_preproxyState?.relay_mode === "off");
+    }
+  };
+}
+
+if ($("preproxyScanBtn")) {
+  $("preproxyScanBtn").onclick = async () => {
+    const btn = $("preproxyScanBtn");
+    const box = $("preproxyDetectedList");
+    btn.disabled = true;
+    try {
+      const res = await api("/network/preproxy/detect");
+      const list = Array.isArray(res?.candidates) ? res.candidates : [];
+      if (!box) return;
+      if (!list.length) {
+        box.hidden = true;
+        box.replaceChildren();
+        toast("未扫描到运行中的本机代理端口，请先启动 Clash / Surge / v2rayN 或手动输入地址", true);
+        return;
+      }
+      box.hidden = false;
+      box.innerHTML = list.map((c) => (
+        `<button type="button" class="preproxy-chip" data-pick-preproxy="${esc(c.url)}"><code>${esc(c.url)}</code><span>${esc(c.label)}</span></button>`
+      )).join("");
+      if ($("preproxyUrlInput") && !$("preproxyUrlInput").value.trim()) {
+        $("preproxyUrlInput").value = list[0].url;
+      }
+      toast(`扫描到 ${list.length} 个本机代理端口，点击标签可快速填入`);
+    } catch (err) {
+      toast(err.message || "扫描失败", true);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
+
+if ($("preproxyDetectedList")) {
+  $("preproxyDetectedList").addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-pick-preproxy]");
+    if (!chip || !$("preproxyUrlInput")) return;
+    $("preproxyUrlInput").value = chip.dataset.pickPreproxy || "";
+    $("preproxyUrlInput").focus();
+  });
+}
+
+if ($("preproxyProbeBtn")) {
+  $("preproxyProbeBtn").onclick = async () => {
+    const btn = $("preproxyProbeBtn");
+    const out = $("preproxyProbeResult");
+    const source = $("preproxySource")?.value || "system";
+    const inputUrl = source === "custom" ? ($("preproxyUrlInput")?.value.trim() || "") : "";
+    if (source === "custom" && !inputUrl) {
+      toast("请先填写或扫描本机前置代理地址", true);
+      return;
+    }
+    btn.disabled = true;
+    try {
+      const res = await api("/proxies/preproxy/probe", {
+        method: "POST",
+        body: JSON.stringify({ relay_url: inputUrl || null }),
+      });
+      if (out) {
+        const ok = res && (res.status === "ok" || res.status === "slow");
+        out.hidden = false;
+        out.className = "proxy-check-pill " + (ok ? "ok" : "err");
+        if (ok) {
+          const geo = [countryNameZh(res.country), res.city].filter(Boolean).join(" · ");
+          const ms = res.latency_ms != null ? ` · ${res.latency_ms}ms` : "";
+          out.textContent = `✓ 前置通道可用：${res.relay_url} → 出口 ${res.exit_ip}${geo ? "（" + geo + "）" : ""}${ms}`;
+        } else {
+          out.textContent = `✗ ${res?.error || "无法通过该前置代理访问外网"}`;
+        }
+      }
+    } catch (err) {
+      if (out) {
+        out.hidden = false;
+        out.className = "proxy-check-pill err";
+        out.textContent = `✗ ${err.message || "检测失败"}`;
+      }
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
+
+if ($("savePreproxyBtn")) {
+  $("savePreproxyBtn").onclick = async () => {
+    const btn = $("savePreproxyBtn");
+    const mode = $("preproxyMode")?.value || "auto";
+    const source = $("preproxySource")?.value || "system";
+    const relayUrl = (mode !== "off" && source === "custom") ? ($("preproxyUrlInput")?.value.trim() || "") : "";
+    if (mode !== "off" && source === "custom" && !relayUrl) {
+      toast("请填写前置代理地址（如 127.0.0.1:7897），或切换为自动跟随系统代理", true);
+      return;
+    }
+    btn.disabled = true;
+    try {
+      const saved = await api("/settings", {
+        method: "PUT",
+        body: JSON.stringify({ proxy_relay_mode: mode, proxy_relay_url: relayUrl }),
+      });
+      if (saved) {
+        if (typeof settingsCache !== "undefined") settingsCache = saved;
+        if ($("sProxyRelayMode")) $("sProxyRelayMode").value = saved.proxy_relay_mode || "auto";
+        if ($("sProxyRelayUrl")) $("sProxyRelayUrl").value = saved.proxy_relay_url || "";
+        if (typeof syncProxyRelayStatusUi === "function") {
+          syncProxyRelayStatusUi(saved.system_proxy_url || null, null, saved);
+        } else {
+          await loadPreproxyStatus();
+        }
+      }
+      closeModal("preproxyMask");
+      toast(mode === "off" ? "已关闭前置代理中转" : (relayUrl ? `已保存前置代理：${saved?.proxy_relay_url || relayUrl}` : "已切换为自动跟随系统代理"));
+    } catch (err) {
+      toast(err.message || "保存失败", true);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
+
 /* ---------------- 批量导入代理 ---------------- */
 class ProxyImportError extends Error {}
+
+function _unquoteYamlScalar(raw) {
+  const s = String(raw || "").trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1).replace(/\\"/g, '"').replace(/\\'/g, "'");
+  }
+  return s;
+}
+
+function _parseYamlInlineMap(inner) {
+  const obj = {};
+  let cur = "", inQuote = null;
+  const parts = [];
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i];
+    if (inQuote) {
+      if (ch === inQuote && inner[i - 1] !== "\\") inQuote = null;
+      cur += ch;
+    } else if (ch === '"' || ch === "'") {
+      inQuote = ch;
+      cur += ch;
+    } else if (ch === ",") {
+      parts.push(cur);
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur.trim()) parts.push(cur);
+  for (const part of parts) {
+    const idx = part.indexOf(":");
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim().toLowerCase();
+    const v = _unquoteYamlScalar(part.slice(idx + 1));
+    if (k) obj[k] = v;
+  }
+  return obj;
+}
+
+function _tryParseClashYaml(text) {
+  const rawLines = text.split(/\r\n|\r|\n/);
+  const hasYamlMarker = rawLines.some((l) => /^\s*(?:listeners|proxies)\s*:\s*(?:#.*)?$/i.test(l))
+    || (rawLines.some((l) => /^\s*-\s*(?:\{.*\bport\s*:|name\s*:|type\s*:)/i.test(l))
+        && rawLines.some((l) => /^\s*(?:-\s*)?(?:port|server|proxy|listen)\s*:/i.test(l)));
+  if (!hasYamlMarker) return null;
+
+  let section = "";
+  let sectionIndent = -1;
+  let current = null;
+  const entries = [];
+
+  const flush = () => {
+    if (current) {
+      entries.push(current);
+      current = null;
+    }
+  };
+
+  rawLines.forEach((rawLine, idx) => {
+    const lineNo = idx + 1;
+    const stripped = rawLine.trim();
+    if (!stripped || stripped.startsWith("#")) return;
+    const indent = rawLine.length - rawLine.trimStart().length;
+
+    const secMatch = rawLine.match(/^(\s*)(listeners|proxies)\s*:\s*(?:#.*)?$/i);
+    if (secMatch) {
+      flush();
+      section = secMatch[2].toLowerCase();
+      sectionIndent = secMatch[1].length;
+      return;
+    }
+    if (section && indent <= sectionIndent && !stripped.startsWith("-")) {
+      flush();
+      section = "";
+      sectionIndent = -1;
+      return;
+    }
+    if (section && section !== "listeners" && section !== "proxies") return;
+
+    const flowMatch = stripped.match(/^-\s*\{(.+)\}\s*(?:#.*)?$/);
+    if (flowMatch) {
+      flush();
+      entries.push({
+        line: lineNo,
+        section: section || "listeners",
+        fields: _parseYamlInlineMap(flowMatch[1]),
+      });
+      return;
+    }
+
+    const itemStart = stripped.match(/^-\s+([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+    if (itemStart) {
+      flush();
+      current = {
+        line: lineNo,
+        section: section || "listeners",
+        fields: {},
+      };
+      const val = itemStart[2].replace(/\s+#.*$/, "");
+      current.fields[itemStart[1].toLowerCase()] = _unquoteYamlScalar(val);
+      return;
+    }
+    if (current) {
+      const kv = stripped.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+      if (kv) {
+        const val = kv[2].replace(/\s+#.*$/, "");
+        current.fields[kv[1].toLowerCase()] = _unquoteYamlScalar(val);
+      }
+    }
+  });
+  flush();
+  return entries.length ? entries : null;
+}
+
+function _expandPortRangeLine(line) {
+  // Matches `[proto://]host:start-end[#prefix]` (max 500 ports per line)
+  const m = line.match(/^(?:(http|https|socks5):\/\/)?(\[[^\]]+\]|[^:\s/#@]+):(\d{1,5})-(\d{1,5})(?:\s*#\s*(.+))?$/i);
+  if (!m) return null;
+  const proto = (m[1] || "http").toLowerCase();
+  const host = canonicalProxyHost(m[2]);
+  const start = Number(m[3]);
+  const end = Number(m[4]);
+  const prefix = (m[5] || "").trim();
+  if (start < 1 || end < 1 || start > 65535 || end > 65535 || end < start) {
+    throw new ProxyImportError("端口段范围无效（需满足 1 ≤ 起始端口 ≤ 结束端口 ≤ 65535）");
+  }
+  const count = end - start + 1;
+  if (count > 500) {
+    throw new ProxyImportError(`单次端口段最多 500 个端口（当前 ${count} 个）`);
+  }
+  const items = [];
+  for (let p = start; p <= end; p++) {
+    items.push({
+      protocol: proto,
+      host,
+      port: p,
+      username: null,
+      password: "",
+      name: prefix ? `${prefix} :${p}` : `${host}:${p}`,
+    });
+  }
+  return items;
+}
 
 function canonicalProxyHost(input) {
   if (!/^[\x21-\x7e]+$/.test(input)) throw new ProxyImportError("请输入 IP 地址或 ASCII 域名");
@@ -1337,24 +1730,89 @@ function parseProxyImport(text, existing = []) {
   }
   const seen = new Map();
   const rows = [];
+  let batchSeq = 0;
+
+  const pushItem = (line, item) => {
+    batchSeq += 1;
+    const endpoint = key(item);
+    if (known.has(endpoint) || seen.has(endpoint)) {
+      const reason = known.has(endpoint) ? "代理池中已存在" : `与第 ${seen.get(endpoint)} 行重复`;
+      rows.push({ line, batchLine: batchSeq, status: "duplicate", item: { protocol: item.protocol, host: item.host, port: item.port, name: item.name }, reason });
+    } else {
+      seen.set(endpoint, line);
+      rows.push({ line, batchLine: batchSeq, status: "valid", item });
+    }
+  };
+
+  const yamlEntries = _tryParseClashYaml(text);
+  if (yamlEntries) {
+    const hasListeners = yamlEntries.some((e) => e.section === "listeners" || (Boolean(e.fields?.listen || e.fields?.proxy) && !e.fields?.server));
+    for (const entry of yamlEntries) {
+      const f = entry.fields || {};
+      const rawType = String(f.type || "").toLowerCase();
+      const isListener = entry.section === "listeners" || (Boolean(f.listen || f.proxy) && !f.server);
+      if (isListener) {
+        if (!["mixed", "http", "https", "socks", "socks5", ""].includes(rawType)) {
+          rows.push({ line: entry.line, batchLine: ++batchSeq, status: "invalid", reason: `跳过非 HTTP/SOCKS 监听器（type: ${f.type}）` });
+          continue;
+        }
+        const proto = (rawType === "socks" || rawType === "socks5") ? "socks5" : (rawType === "https" ? "https" : "http");
+        const listenRaw = String(f.listen || "127.0.0.1").trim();
+        const hostRaw = (!listenRaw || listenRaw === "0.0.0.0" || listenRaw === "::" || listenRaw === "[::]") ? "127.0.0.1" : listenRaw;
+        try {
+          const host = canonicalProxyHost(hostRaw);
+          const port = Number(f.port);
+          if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ProxyImportError("监听端口无效");
+          const label = f.proxy || f.name || `${host}:${port}`;
+          pushItem(entry.line, { protocol: proto, host, port, username: null, password: "", name: label });
+        } catch (err) {
+          rows.push({ line: entry.line, batchLine: ++batchSeq, status: "invalid", reason: err instanceof ProxyImportError ? err.message : "Clash listener 格式无效" });
+        }
+      } else {
+        if (!["http", "https", "socks", "socks5"].includes(rawType)) {
+          // When a full Clash config already declares local `listeners:`, skip tunnel-only `proxies:` silently.
+          if (hasListeners) continue;
+          rows.push({
+            line: entry.line,
+            batchLine: ++batchSeq,
+            status: "invalid",
+            reason: `协议 ${f.type || "未知"} 非标准 HTTP/SOCKS5（请在 Clash 配置 listeners 多端口，或启用「前置代理」中转）`,
+          });
+          continue;
+        }
+        const proto = rawType === "socks" ? "socks5" : rawType;
+        try {
+          const host = canonicalProxyHost(String(f.server || ""));
+          const port = Number(f.port);
+          if (!Number.isInteger(port) || port < 1 || port > 65535) throw new ProxyImportError("端口无效");
+          const username = f.username || null;
+          const password = f.password || "";
+          if (password && !username) throw new ProxyImportError("填写密码时也需要用户名");
+          pushItem(entry.line, { protocol: proto, host, port, username, password, name: f.name || `${host}:${port}` });
+        } catch (err) {
+          rows.push({ line: entry.line, batchLine: ++batchSeq, status: "invalid", reason: err instanceof ProxyImportError ? err.message : "YAML 代理格式无效" });
+        }
+      }
+    }
+    return rows;
+  }
+
   text.split(/\r\n|\r|\n/).forEach((raw, index) => {
     const value = raw.trim();
     if (!value || value.startsWith("#")) return;
     const line = index + 1;
     try {
+      const expanded = _expandPortRangeLine(value);
+      if (expanded) {
+        for (const item of expanded) pushItem(line, item);
+        return;
+      }
       const item = parseProxyLine(value);
       if (!item) return;
-      const endpoint = key(item);
-      if (known.has(endpoint) || seen.has(endpoint)) {
-        const reason = known.has(endpoint) ? "代理池中已存在" : `与第 ${seen.get(endpoint)} 行重复`;
-        rows.push({ line, status: "duplicate", item: { protocol: item.protocol, host: item.host, port: item.port }, reason });
-      } else {
-        seen.set(endpoint, line);
-        rows.push({ line, status: "valid", item });
-      }
+      pushItem(line, item);
     } catch (error) {
       const reason = error instanceof ProxyImportError ? error.message : "代理格式无效";
-      rows.push({ line, status: "invalid", reason });
+      rows.push({ line, batchLine: ++batchSeq, status: "invalid", reason });
     }
   });
   return rows;
@@ -1367,7 +1825,7 @@ function renderBulkProxyImport() {
   if (!draft) return;
   const rows = parseProxyImport($("bulkProxyText").value, [...state.proxies, ...draft.added]);
   for (const row of rows) {
-    const issue = draft.serverIssues.get(row.line);
+    const issue = draft.serverIssues.get(row.batchLine);
     if (issue) Object.assign(row, {status: issue.status, reason: issue.reason});
   }
   draft.rows = rows;
@@ -1381,7 +1839,10 @@ function renderBulkProxyImport() {
   $("bulkProxyRows").innerHTML = rows.slice(0, draft.visible).map(row => {
     const endpoint = row.item ? `${row.item.protocol}://${row.item.host}:${row.item.port}` : "";
     const edit = row.status === "invalid" ? `<button type="button" data-line="${row.line}" aria-label="修改第 ${row.line} 行">修改</button>` : "";
-    const address = endpoint ? `<code>${esc(endpoint)}</code>` : "";
+    const nameTag = row.item?.name && row.item.name !== `${row.item.host}:${row.item.port}`
+      ? `<span class="muted" style="margin-right:6px">${esc(row.item.name)}</span>`
+      : "";
+    const address = endpoint ? `${nameTag}<code>${esc(endpoint)}</code>` : "";
     const reason = row.reason ? `<small>${esc(row.reason)}</small>` : "";
     return `<div class="preview-row" role="listitem"><span class="row-line">第 ${row.line} 行</span><span class="row-status ${row.status}">${labels[row.status]}</span>${edit}<span class="row-detail">${address}${reason}</span></div>`;
   }).join("");
@@ -1393,6 +1854,32 @@ function renderBulkProxyImport() {
   const submit = $("confirmBulkProxy");
   submit.disabled = !valid || valid > 500 || draft.reading || draft.saving;
   submit.textContent = draft.saving ? "正在导入…" : valid ? `导入 ${valid} 条有效代理` : "导入";
+}
+
+if ($("bulkRangeAddBtn")) {
+  $("bulkRangeAddBtn").onclick = () => {
+    const proto = $("bulkRangeProto")?.value || "http";
+    const host = ($("bulkRangeHost")?.value || "127.0.0.1").trim();
+    const start = Number($("bulkRangeStart")?.value);
+    const end = Number($("bulkRangeEnd")?.value);
+    const prefix = ($("bulkRangePrefix")?.value || "").trim();
+    if (!host || !Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end > 65535 || end < start) {
+      toast("请填写有效主机与端口范围（1–65535，结束端口 ≥ 起始端口）", true);
+      return;
+    }
+    if (end - start + 1 > 500) {
+      toast("单次最多生成 500 个端口", true);
+      return;
+    }
+    const expr = `${proto}://${host}:${start}-${end}${prefix ? `#${prefix}` : ""}`;
+    const ta = $("bulkProxyText");
+    if (ta) {
+      ta.value += (ta.value && !ta.value.endsWith("\n") ? "\n" : "") + expr + "\n";
+      if (bulkProxyDraft) bulkProxyDraft.serverIssues.clear();
+      renderBulkProxyImport();
+      toast(`已生成 ${end - start + 1} 个端口到预览列表`);
+    }
+  };
 }
 
 $("bulkProxyBtn").onclick = () => {
@@ -1463,13 +1950,13 @@ $("confirmBulkProxy").onclick = async () => {
   try {
     const result = await api("/proxies/bulk", {
       method: "POST",
-      body: JSON.stringify({proxies: valid.map(({line, item}) => ({...item, line}))}),
+      body: JSON.stringify({proxies: valid.map(({batchLine, item}) => ({...item, line: batchLine}))}),
     });
     const skipped = new Map(result.skipped.map(row => [row.line, row]));
-    for (const {line, item} of valid) {
-      if (skipped.has(line)) {
-        const issue = skipped.get(line);
-        draft.serverIssues.set(line, {status: issue.status === "duplicate" ? "duplicate" : "invalid", reason: issue.reason});
+    for (const {batchLine, item} of valid) {
+      if (skipped.has(batchLine)) {
+        const issue = skipped.get(batchLine);
+        draft.serverIssues.set(batchLine, {status: issue.status === "duplicate" ? "duplicate" : "invalid", reason: issue.reason});
       } else {
         draft.added.push({protocol: item.protocol, host: item.host, port: item.port});
       }

@@ -622,7 +622,7 @@ class ProxyBridge:
         now = time.monotonic()
         if (now - self._relay_cache_ts) < _SYSTEM_PROXY_CACHE_TTL:
             return self._relay_cache_val
-        raw = proxy_settings.system_proxy_url()
+        raw, _ = proxy_settings.effective_relay_url()
         parsed = (
             proxy_settings.parse_relay_url(raw)
             if raw and proxy_settings.can_relay_target(

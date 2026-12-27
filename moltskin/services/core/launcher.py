@@ -836,11 +836,12 @@ def _launch_impl(
     try:
         preproxy_port = proxy_settings.socks5_preproxy_port(proxy["protocol"], proxy["host"]) if proxy else None
         needs_auth_bridge = bool(proxy and (proxy.get("username") or proxy.get("password")))
+        eff_relay_url, _ = proxy_settings.effective_relay_url()
         needs_relay_bridge = bool(
             proxy
             and relay_mode != "off"
             and not proxy_settings.is_local_or_non_global_host(str(proxy.get("host") or ""))
-            and (relay_mode == "always" or proxy_settings.system_proxy_url())
+            and (relay_mode == "always" or eff_relay_url)
         )
         if proxy and (needs_auth_bridge or needs_relay_bridge or preproxy_port is not None):
             bridge = ProxyBridge(proxy, relay_mode=relay_mode).start()

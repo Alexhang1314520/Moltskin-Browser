@@ -282,6 +282,7 @@ DEFAULTS = {
     "ai_protect_default_browser": False,
     "ai_blocked_profile_ids": [],
     "proxy_relay_mode": "auto",
+    "proxy_relay_url": "",
     "headless": False,
     "open_manager_on_launch": True,
     "proxy_health_check_minutes": 30,

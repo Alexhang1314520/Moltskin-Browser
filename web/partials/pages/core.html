@@ -159,6 +159,19 @@
           </div>
           <button class="btn small" type="button" id="proxyPageRefreshDirect"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>检测本机 IP</button>
         </div>
+        <div class="proxy-direct-bar proxy-preproxy-bar" id="proxyPagePreproxyBar">
+          <div class="direct-main">
+            <span class="direct-pill is-preproxy" id="proxyPagePreproxyPill">前置代理</span>
+            <div class="direct-copy">
+              <strong id="proxyPagePreproxySummary">智能中转 · 读取中…</strong>
+              <span class="direct-sub" id="proxyPagePreproxySub">浏览器 → 前置代理（如 Clash 7897）→ 静态住宅 IP，免开 TUN 模式</span>
+            </div>
+          </div>
+          <div class="preproxy-bar-actions">
+            <button class="btn small" type="button" id="proxyPageTestPreproxyBtn"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg>测连通</button>
+            <button class="btn small primary" type="button" id="proxyPageConfigPreproxyBtn"><svg class="i" aria-hidden="true"><use href="#i-sliders"/></svg>配置前置代理</button>
+          </div>
+        </div>
         <form class="proxy-form" id="proxyForm" aria-label="添加代理" hidden>
           <div class="field" style="grid-column:1/-1">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:4px">

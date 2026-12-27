@@ -88,6 +88,7 @@ _GLOBAL_ROUTES_DENIED_FOR_PROFILE_ACL = frozenset({
 # Path-bound profile sub-routes below these prefixes are explicitly excluded in `_is_path_bound_profile_route`.
 _UNCONDITIONAL_GLOBAL_MUTATION_PREFIXES = (
     "/api/v1/proxies",
+    "/api/v1/network",
     "/api/v1/groups",
     "/api/v1/schedules",
     "/api/v1/memory-pool",

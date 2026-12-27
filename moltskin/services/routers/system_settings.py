@@ -585,7 +585,17 @@ def get_settings(request: Request):
             pid for pid in data["ai_blocked_profile_ids"] if str(pid) in allowed_ids
         ]
     data.setdefault("proxy_relay_mode", "auto")
-    data["system_proxy_url"] = proxy_settings.redact_proxy_url(proxy_checker._system_proxy_url())
+    raw_custom_relay = proxy_settings.decrypt_relay_url(data.get("proxy_relay_url"))
+    parsed_custom_relay = proxy_settings.parse_relay_url(raw_custom_relay) if raw_custom_relay else None
+    redacted_custom_relay = parsed_custom_relay["url"] if parsed_custom_relay else ""
+    redacted_sys_proxy = proxy_settings.redact_proxy_url(proxy_checker._system_proxy_url())
+    data["proxy_relay_url"] = redacted_custom_relay
+    data["has_proxy_relay_auth"] = bool(
+        parsed_custom_relay and (parsed_custom_relay.get("username") or parsed_custom_relay.get("password"))
+    )
+    data["system_proxy_url"] = redacted_sys_proxy
+    data["proxy_relay_source"] = "custom" if redacted_custom_relay else ("system" if redacted_sys_proxy else "none")
+    data["effective_relay_url"] = redacted_custom_relay or redacted_sys_proxy
     data.setdefault("widevine_cdm_mode", "off")
     data.setdefault("widevine_cdm_path", "")
     data.setdefault("widevine_auto_migrated_notice", False)
@@ -682,9 +692,36 @@ def put_settings(request: Request, payload: dict[str, Any]):
         if raw_relay_mode not in proxy_settings.VALID_PROXY_RELAY_MODES:
             raise HTTPException(
                 422,
-                detail={"code": "INVALID_PROXY_RELAY_MODE", "message": "系统代理中转模式无效，仅支持 auto / always / off"},
+                detail={"code": "INVALID_PROXY_RELAY_MODE", "message": "前置代理中转模式无效，仅支持 auto / always / off"},
             )
         payload["proxy_relay_mode"] = raw_relay_mode
+    if "proxy_relay_url" in payload:
+        raw_relay_url = str(payload["proxy_relay_url"] or "").strip()
+        if not raw_relay_url:
+            payload["proxy_relay_url"] = ""
+        else:
+            try:
+                clean_relay_url = proxy_settings.validate_custom_relay_url(raw_relay_url)
+            except ValueError as exc:
+                raise HTTPException(
+                    422,
+                    detail={"code": "INVALID_PROXY_RELAY_URL", "message": str(exc)},
+                ) from exc
+            new_parsed = proxy_settings.parse_relay_url(clean_relay_url)
+            existing_plain = proxy_settings.decrypt_relay_url(db.get_setting("proxy_relay_url", ""))
+            existing_redacted = proxy_settings.redact_proxy_url(existing_plain) if existing_plain else ""
+            # Preserve existing saved credentials when the UI submits back the redacted URL unchanged.
+            if (
+                existing_plain
+                and new_parsed
+                and not new_parsed.get("username")
+                and not new_parsed.get("password")
+                and new_parsed["url"] == existing_redacted
+                and not payload.get("clear_proxy_relay_auth")
+            ):
+                payload["proxy_relay_url"] = proxy_settings.encrypt_relay_url(existing_plain)
+            else:
+                payload["proxy_relay_url"] = proxy_settings.encrypt_relay_url(clean_relay_url)
     if "widevine_cdm_path" in payload:
         payload["widevine_cdm_path"] = widevine.sanitize_custom_path(payload["widevine_cdm_path"])
     if "widevine_cdm_mode" in payload or "widevine_cdm_path" in payload:
@@ -722,6 +759,8 @@ def put_settings(request: Request, payload: dict[str, Any]):
             elif key == "ui_mode":
                 value = "dark" if str(value or "").strip().lower() == "dark" else "light"
             db.set_setting(key, value)
+            if key in ("proxy_relay_mode", "proxy_relay_url"):
+                proxy_settings.clear_all_relay_hints()
             if key == "widevine_cdm_mode":
                 db.set_setting("widevine_auto_migrated_notice", False)
             elif key == "background_resident":
