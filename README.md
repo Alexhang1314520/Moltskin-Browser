@@ -7,6 +7,7 @@
 ### Open-Source Anti-Detect Fingerprint Browser for Multi-Account & AI Agents
 
 <p>
+  <a href="https://moltskin.org/en/"><img src="https://img.shields.io/badge/Website-moltskin.org-10b981?style=flat-square" alt="Official Website"></a>
   <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.19"><img src="https://img.shields.io/badge/Release-v1.0.19-2563eb?style=flat-square" alt="Release v1.0.19"></a>
   <img src="https://img.shields.io/badge/Chromium-159.0.8154.113-0f172a?style=flat-square" alt="Chromium 159.0.8154.113">
   <img src="https://img.shields.io/badge/OS-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="OS">
@@ -19,6 +20,8 @@
 </p>
 
 <p>
+  <a href="https://moltskin.org/en/"><strong>Website</strong></a> ·
+  <a href="https://moltskin.org/en/tutorials/">Tutorials</a> ·
   <a href="#features">Features</a> ·
   <a href="#downloads-v1019">Downloads</a> ·
   <a href="#ai-agents-mcp--playwright">AI &amp; MCP</a> ·
@@ -128,6 +131,7 @@ command = "/path/to/Moltskin-Browser/.venv/bin/moltskin-mcp"
 
 | Topic | Summary | Links |
 | :--- | :--- | :--- |
+| **Official Website & Tutorials** | Product overview, visual walkthroughs & step-by-step multi-account / AI tutorials | [moltskin.org](https://moltskin.org/en/) · [中文官网](https://moltskin.org/zh/) · [Tutorials](https://moltskin.org/en/tutorials/) |
 | **AI Agent Playbook** | Zero-GUI bootstrap, programmatic profile/proxy/2FA setup & multi-window posting templates | [docs/AI_QUICKSTART.md](docs/AI_QUICKSTART.md) · [`SKILL.md`](skills/moltskin-browser/SKILL.md) · [`llms.txt`](llms.txt) |
 | **Architecture & API** | 3-layer local service (`23 modular FastAPI domain APIRouters`), REST API, CLI & Open-Core plugins | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/API.md](docs/API.md) · [docs/cli-reference.md](docs/cli-reference.md) |
 | **Chromium C++ Kernel** | 10 orthogonal C++ patches (`0001`–`0010`), fingerprint surface map, build guide & upstream rebase SLA | [chromium/README.md](chromium/README.md) · [Coverage](chromium/fingerprint-coverage.md) · [SLA](chromium/UPSTREAM_SLA.md) |

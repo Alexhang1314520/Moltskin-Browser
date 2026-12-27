@@ -59,7 +59,8 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/yushui2022/Moltskin-Browser"
+Homepage = "https://moltskin.org"
+Documentation = "https://moltskin.org/zh/tutorials/"
 Repository = "https://github.com/yushui2022/Moltskin-Browser"
 Issues = "https://github.com/yushui2022/Moltskin-Browser/issues"
 Changelog = "https://github.com/yushui2022/Moltskin-Browser/blob/main/CHANGELOG.md"

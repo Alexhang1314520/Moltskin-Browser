@@ -7,6 +7,7 @@
 ### 面向多账号与 AI Agent 的开源指纹浏览器
 
 <p>
+  <a href="https://moltskin.org/zh/"><img src="https://img.shields.io/badge/官网-moltskin.org-10b981?style=flat-square" alt="官方网站"></a>
   <a href="https://github.com/yushui2022/Moltskin-Browser/releases/tag/v1.0.19"><img src="https://img.shields.io/badge/版本-v1.0.19-2563eb?style=flat-square" alt="v1.0.19"></a>
   <img src="https://img.shields.io/badge/内核-Chromium_159.0.8154.113-0f172a?style=flat-square" alt="Chromium 159.0.8154.113">
   <img src="https://img.shields.io/badge/运行平台-macOS_arm64_%7C_Windows_x64_%7C_Linux_x86__64-475569?style=flat-square" alt="运行平台">
@@ -19,6 +20,8 @@
 </p>
 
 <p>
+  <a href="https://moltskin.org/zh/"><strong>官方网站</strong></a> ·
+  <a href="https://moltskin.org/zh/tutorials/">实战攻略</a> ·
   <a href="#核心功能">核心功能</a> ·
   <a href="#下载安装v1019">桌面端下载</a> ·
   <a href="#ai-agentmcp-与-playwright">AI 与 MCP</a> ·
@@ -128,6 +131,7 @@ command = "/path/to/Moltskin-Browser/.venv/bin/moltskin-mcp"
 
 | 主题 | 说明 | 链接 |
 | :--- | :--- | :--- |
+| **官方网站与实战攻略** | 产品介绍、图文上手指南与多账号 / AI Agent 实战教程 | [moltskin.org/zh](https://moltskin.org/zh/) · [实战攻略](https://moltskin.org/zh/tutorials/) · [English](https://moltskin.org/en/) |
 | **AI 零面板实战手册** | 外部 Agent 30 秒免面板装机、代码建窗绑代理、首次扫码交接与多窗口发帖模板 | [AI_QUICKSTART.zh-CN.md](AI_QUICKSTART.zh-CN.md) · [`SKILL.md`](../../skills/moltskin-browser/SKILL.md) · [`llms.txt`](../../llms.txt) |
 | **架构与 API** | 本地三层服务架构（`23 个模块化业务域 FastAPI APIRouter`）、REST API、CLI 与插件机制 | [ARCHITECTURE.md](../ARCHITECTURE.md) · [API.md](../API.md) · [CLI 文档](cli-reference.zh-CN.md) |
 | **Chromium C++ 内核** | 10 组正交 C++ 补丁（`0001`–`0010`）、指纹表面覆盖清单、编译指南与上游跟进 SLA | [内核说明](chromium-README.zh-CN.md) · [指纹覆盖](fingerprint-coverage.zh-CN.md) · [上游 SLA](../../chromium/UPSTREAM_SLA.md) |
