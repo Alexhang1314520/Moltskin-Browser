@@ -152,11 +152,13 @@ def test_bitbrowser_compat_crud_open_close_pids_and_windowbounds(api, monkeypatc
 
     # 7. Windowbounds
     arranged_calls: list[dict] = []
+    with db.session() as conn:
+        conn.execute("UPDATE profiles SET status='running', headless=0 WHERE id=?", (pid,))
     monkeypatch.setattr(
         window_manager,
         "arrange_browser_windows",
-        lambda profile_ids=None, layout="grid", cols=None: (
-            arranged_calls.append({"profile_ids": profile_ids, "layout": layout, "cols": cols})
+        lambda targets, layout="grid", columns=0: (
+            arranged_calls.append({"profile_ids": [t[0] for t in targets], "layout": layout, "columns": columns})
             or [{"profile_id": pid, "ok": True}]
         ),
     )
@@ -166,7 +168,7 @@ def test_bitbrowser_compat_crud_open_close_pids_and_windowbounds(api, monkeypatc
     ).raise_for_status().json()
     assert wb["success"] is True
     assert wb["data"]["count"] == 1
-    assert arranged_calls[-1] == {"profile_ids": [pid], "layout": "cascade", "cols": 2}
+    assert arranged_calls[-1] == {"profile_ids": [pid], "layout": "cascade", "columns": 2}
 
     # 8. Close & Delete (soft archive to recycle bin)
     closed = api.post("/api/v1/compat/bitbrowser/browser/close", json={"id": pid}).raise_for_status().json()

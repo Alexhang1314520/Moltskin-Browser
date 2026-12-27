@@ -80,6 +80,8 @@ def _can_read_proxy_secrets(request: Request | None) -> bool:
         return False
     if auth.is_master:
         return True
+    if auth.profile_ids:
+        return False
     return bool({"admin", "vault"} & set(auth.scopes))
 
 

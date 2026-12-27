@@ -197,17 +197,20 @@ def _build_hardened_bundle(
     from . import profile_defaults
 
     defs = profile_defaults.get_profile_defaults()
+    policies = profile_defaults.normalize_new_profile_policies(
+        has_proxy=bool(proxy_id),
+        defaults=defs,
+        chromium_user_agent=str(preset.get("chromium_user_agent") or ""),
+        cross_os_simulated=bool(preset.get("cross_os_simulated")),
+    )
     use_noise = 1 if fp_mode == "isolated_persona" else 0
     preset["browser_language"] = lang
     preset["browser_timezone"] = tz
-    preset["chromium_user_agent"] = str(preset.get("chromium_user_agent") or "") if preset.get("cross_os_simulated") else ""
+    preset["chromium_user_agent"] = policies["chromium_user_agent"]
     preset["chromium_canvas_noise"] = use_noise
     preset["chromium_audio_noise"] = use_noise
-    preset["local_fonts"] = str(defs.get("local_fonts") or "restricted")
-    default_webrtc = str(defs.get("webrtc_policy") or "standard")
-    if not proxy_id and default_webrtc == "proxy":
-        default_webrtc = "standard"
-    preset["webrtc_policy"] = "proxy" if proxy_id else default_webrtc
+    preset["local_fonts"] = policies["local_fonts"]
+    preset["webrtc_policy"] = policies["webrtc_policy"]
     preset["geolocation"] = "auto"
     preset["locale_auto"] = 1
     return preset, px_exit_ip

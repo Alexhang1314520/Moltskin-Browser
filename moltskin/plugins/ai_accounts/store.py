@@ -1053,10 +1053,14 @@ def create_account(payload: dict[str, Any]) -> dict[str, Any]:
 
             from moltskin.services.core import profile_defaults
 
-            defs = profile_defaults.get_profile_defaults()
-            eff_local_fonts = str(defs.get("local_fonts") or "restricted")
-            eff_webrtc = "proxy" if proxy_id else str(defs.get("webrtc_policy") or "standard")
-            eff_ua = str(preset.get("chromium_user_agent") or "") if preset.get("cross_os_simulated") else ""
+            policies = profile_defaults.normalize_new_profile_policies(
+                has_proxy=bool(proxy_id),
+                chromium_user_agent=str(preset.get("chromium_user_agent") or ""),
+                cross_os_simulated=bool(preset.get("cross_os_simulated")),
+            )
+            eff_local_fonts = policies["local_fonts"]
+            eff_webrtc = policies["webrtc_policy"]
+            eff_ua = policies["chromium_user_agent"]
 
             social_plat = prov.id if prov.id in social_accounts.SOCIAL_PLATFORMS else "custom"
             conn.execute(

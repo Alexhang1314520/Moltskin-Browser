@@ -60,11 +60,18 @@ def stop_session(session_id: str, request: Request):
 
 
 @router.get("/api/v1/logs")
-def list_logs(response: Response, page: int = 1, page_size: int = 50, action: str = ""):
-    where, params = "", []
+def list_logs(request: Request, response: Response, page: int = 1, page_size: int = 50, action: str = ""):
+    allowed = security.allowed_profile_ids_for_auth(getattr(request.state, "auth", None))
+    where_parts: list[str] = []
+    params: list[object] = []
     if action:
-        where = " WHERE action LIKE ?"
+        where_parts.append("action LIKE ?")
         params.append(f"%{action}%")
+    if allowed is not None:
+        allowed_sorted = sorted(allowed)
+        where_parts.append(f"target_id IN ({','.join('?' for _ in allowed_sorted)})")
+        params.extend(allowed_sorted)
+    where = (" WHERE " + " AND ".join(where_parts)) if where_parts else ""
     offset = max(page - 1, 0) * page_size
     with db.session() as conn:
         total = conn.execute(f"SELECT COUNT(*) AS n FROM logs{where}", params).fetchone()["n"]

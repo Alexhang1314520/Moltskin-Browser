@@ -974,11 +974,13 @@ def test_one_click_random_chromium_fingerprint_button_populates_modal_and_saves(
         panel.locator("#confirmProfile").click()
     profile = created.value.json()["data"]
     assert profile["engine"] == "chromium"
-    assert profile["chromium_user_agent"]
+    # Same-OS one-click preset intentionally keeps chromium_user_agent empty so Chromium emits live native UA (#154)
+    assert profile["chromium_user_agent"] == ""
+    assert profile["webrtc_policy"] == "standard"
     assert profile["chromium_platform"]
     assert profile["chromium_screen"]
     assert profile["chromium_webgl"]
-    assert profile["fingerprint_preview"]["user_agent"] == profile["chromium_user_agent"]
+    assert profile["fingerprint_preview"]["user_agent"] is None
 
 
 def test_hubstudio_file_import_targets_selected_chromium_window(panel):

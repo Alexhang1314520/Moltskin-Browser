@@ -2470,11 +2470,13 @@ def commit_table(
                 draft_profile = schemas.ProfileCreate(**explicit_kwargs)
                 effective, global_defs = profile_defaults.apply_defaults_to_new_profile(draft_profile, saved_defaults)
 
-                effective_webrtc = (
-                    "proxy"
-                    if (proxy_id and effective.webrtc_policy == "standard" and can_auto_webrtc)
-                    else effective.webrtc_policy
-                )
+                effective_webrtc = profile_defaults.normalize_new_profile_policies(
+                    has_proxy=bool(proxy_id),
+                    defaults=global_defs,
+                    webrtc_policy=effective.webrtc_policy,
+                    explicit_webrtc=(global_defs.get("webrtc_policy", "standard") != "standard"),
+                    can_auto_webrtc=can_auto_webrtc,
+                )["webrtc_policy"]
                 has_manual_locale = bool(
                     (effective.browser_timezone or "").strip() or (effective.browser_language or "").strip()
                 )

@@ -579,6 +579,11 @@ def get_settings(request: Request):
     data.setdefault("ai_redact_page_secrets", True)
     data.setdefault("ai_protect_default_browser", False)
     data.setdefault("ai_blocked_profile_ids", [])
+    allowed_ids = security.allowed_profile_ids_for_auth(getattr(request.state, "auth", None))
+    if allowed_ids is not None and isinstance(data.get("ai_blocked_profile_ids"), list):
+        data["ai_blocked_profile_ids"] = [
+            pid for pid in data["ai_blocked_profile_ids"] if str(pid) in allowed_ids
+        ]
     data.setdefault("proxy_relay_mode", "auto")
     data["system_proxy_url"] = proxy_settings.redact_proxy_url(proxy_checker._system_proxy_url())
     data.setdefault("widevine_cdm_mode", "off")

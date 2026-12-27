@@ -496,12 +496,17 @@ def op_user_create(payload: dict[str, Any] | None = None) -> dict[str, Any]:
 
         from . import profile_defaults
 
-        defs = profile_defaults.get_profile_defaults()
-        eff_local_fonts = str(defs.get("local_fonts") or "restricted")
-        eff_webrtc = "proxy" if proxy_id else str(defs.get("webrtc_policy") or "standard")
-        eff_canvas_noise = int(bool(defs.get("chromium_canvas_noise", False)))
-        eff_audio_noise = int(bool(defs.get("chromium_audio_noise", False)))
-        eff_ua = custom_ua or (str(preset.get("chromium_user_agent") or "") if preset.get("cross_os_simulated") else "")
+        policies = profile_defaults.normalize_new_profile_policies(
+            has_proxy=bool(proxy_id),
+            chromium_user_agent=custom_ua or str(preset.get("chromium_user_agent") or ""),
+            explicit_user_agent=bool(custom_ua),
+            cross_os_simulated=bool(preset.get("cross_os_simulated")),
+        )
+        eff_local_fonts = policies["local_fonts"]
+        eff_webrtc = policies["webrtc_policy"]
+        eff_canvas_noise = int(policies["chromium_canvas_noise"])
+        eff_audio_noise = int(policies["chromium_audio_noise"])
+        eff_ua = policies["chromium_user_agent"]
 
         conn.execute(
             "INSERT INTO profiles(id, name, group_id, proxy_id, tags, remark, os, "

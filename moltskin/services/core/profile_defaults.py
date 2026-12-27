@@ -143,6 +143,60 @@ def get_profile_defaults() -> dict[str, Any]:
         return copy.deepcopy(DEFAULT_PROFILE_DEFAULTS)
 
 
+def normalize_new_profile_policies(
+    *,
+    has_proxy: bool,
+    defaults: Mapping[str, Any] | None = None,
+    webrtc_policy: str | None = None,
+    explicit_webrtc: bool = False,
+    can_auto_webrtc: bool = True,
+    chromium_user_agent: str | None = None,
+    explicit_user_agent: bool = False,
+    cross_os_simulated: bool = False,
+    local_fonts: str | None = None,
+) -> dict[str, Any]:
+    """Single source of truth for WebRTC, same-OS UA, noise & local_fonts defaults.
+
+    All profile creation, table import, hardening, and AdsPower/BitBrowser/AI-account
+    compat entry points funnel through this normalizer so policy invariants cannot drift:
+    1. Direct-connect (no-proxy) profiles never implicitly receive ``webrtc_policy='proxy'``;
+       proxied profiles auto-upgrade ``'standard'`` -> ``'proxy'`` when supported.
+    2. Same-OS profiles keep ``chromium_user_agent`` empty (live Chromium native UA) unless
+       the caller explicitly supplied a custom UA; cross-OS simulated presets keep preset UA.
+    3. ``local_fonts``, ``chromium_canvas_noise``, and ``chromium_audio_noise`` follow the
+       saved global ``profile_defaults`` template unless overridden by the caller.
+    """
+    defs = defaults if defaults is not None else get_profile_defaults()
+
+    raw_webrtc = str(webrtc_policy or defs.get("webrtc_policy") or "standard").strip().lower()
+    if raw_webrtc not in ("standard", "proxy", "disabled"):
+        raw_webrtc = "standard"
+    if has_proxy:
+        eff_webrtc = "proxy" if (raw_webrtc == "standard" and can_auto_webrtc) else raw_webrtc
+    else:
+        # Never let a global template or preset force proxy-only WebRTC onto a direct window.
+        eff_webrtc = raw_webrtc if (explicit_webrtc or raw_webrtc != "proxy") else "standard"
+
+    raw_ua = str(chromium_user_agent or "").strip()
+    if explicit_user_agent and raw_ua:
+        eff_ua = raw_ua
+    elif cross_os_simulated and raw_ua:
+        eff_ua = raw_ua
+    else:
+        eff_ua = ""
+
+    raw_fonts = str(local_fonts or defs.get("local_fonts") or DEFAULT_PROFILE_DEFAULTS["local_fonts"]).strip().lower()
+    eff_fonts = raw_fonts if raw_fonts in ("standard", "restricted") else "restricted"
+
+    return {
+        "webrtc_policy": eff_webrtc,
+        "chromium_user_agent": eff_ua,
+        "local_fonts": eff_fonts,
+        "chromium_canvas_noise": bool(defs.get("chromium_canvas_noise", False)),
+        "chromium_audio_noise": bool(defs.get("chromium_audio_noise", False)),
+    }
+
+
 _RANDOM_HW_REQUIRED_CAPS = frozenset({
     chromium_native.PLATFORM_CAPABILITY,
     chromium_native.WEBGL_INFO_CAPABILITY,

@@ -411,8 +411,17 @@ def api_set_collect_window(request: Request, payload: dict[str, Any]):
 
 
 @router.get("/api/v1/scraper-ops/site-cli/directory")
-def api_site_cli_directory():
-    return {"data": scraper_ops.get_site_cli_directory()}
+def api_site_cli_directory(request: Request):
+    allowed = security.allowed_profile_ids_for_auth(getattr(request.state, "auth", None))
+    data = scraper_ops.get_site_cli_directory()
+    if allowed is not None:
+        raw_profs = data.get("eligible_profiles") or []
+        kept = [p for p in raw_profs if str(p.get("id") or "") in allowed]
+        data["eligible_profiles"] = kept
+        kept_names = {str(p.get("name") or "") for p in kept}
+        if data.get("collect_window") and str(data["collect_window"]) not in kept_names:
+            data["collect_window"] = ""
+    return {"data": data}
 
 
 @router.post("/api/v1/scraper-ops/site-cli/run")

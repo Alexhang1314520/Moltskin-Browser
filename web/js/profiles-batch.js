@@ -103,9 +103,11 @@ $("confirmBatch").onclick = async () => {
     startup_page: $("bStartupPage").value,
     startup_urls: $("bStartupPage").value === "custom" ? parseStartupUrlsInput("b") : [],
     block_images: $("bBlockImages").value === "1",
-    tags: ($("bTags")?.value || "").split(",").map((x) => x.trim()).filter(Boolean),
     remark: "",
   };
+  if ($("bTags")) {
+    base.tags = ($("bTags").value || "").split(",").map((x) => x.trim()).filter(Boolean);
+  }
   const autoChromium = $("bEngine").value === "chromium" && $("bAutoChromiumPreset").checked;
   const btn = $("confirmBatch");
   btn.disabled = true;

@@ -72,9 +72,14 @@ _GENERIC_ID_ACL_PREFIXES = (
 )
 _GLOBAL_ROUTES_DENIED_FOR_PROFILE_ACL = frozenset({
     ("POST", "/api/v1/profiles"),
+    ("POST", "/api/v1/profiles/daily-check/clear-today"),
     ("DELETE", "/api/v1/trash/profiles"),
     ("POST", "/api/v1/agent/chat"),
     ("POST", "/api/v1/agent/confirm"),
+    ("POST", "/api/v1/ai-web"),
+    ("POST", "/api/v1/ai-web/import"),
+    ("POST", "/api/v1/ext/ai-accounts/accounts"),
+    ("POST", "/api/v1/ext/ai-accounts/accounts/discover"),
     ("POST", "/api/v1/compat/adspower/api/v1/user/create"),
     ("POST", "/api/v1/compat/adspower/api/v1/group/create"),
     ("POST", "/api/v1/compat/adspower/api/v1/group/update"),
@@ -420,7 +425,11 @@ def is_external_secret_route(method: str, path: str) -> bool:
     m = (method or "GET").upper()
     if m == "POST" and _path_matches_prefix(path, "/api/v1/vault") and path.endswith("/reveal"):
         return True
+    if m == "GET" and _path_matches_prefix(path, "/api/v1/profiles") and path.endswith("/credentials"):
+        return True
     if m == "GET" and _path_matches_prefix(path, "/api/v1/profiles") and path.endswith("/cookies/export"):
+        return True
+    if path in ("/api/v1/sms-inbox/config", "/api/v1/sms-inbox/rotate-secret"):
         return True
     if path in ("/api/v1/backup", "/api/v1/backup/restore"):
         return True

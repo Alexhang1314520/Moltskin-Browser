@@ -19,6 +19,7 @@ from ..core import (
     launcher,
     memory_governor,
     profile_helpers,
+    security,
     social_accounts,
     social_ops,
     vault as secret_vault,
@@ -338,6 +339,7 @@ def _request_base_url(request: Request) -> str:
 
 @router.get("/api/v1/sms-inbox/config")
 def get_sms_inbox_config(request: Request):
+    security.enforce_plugin_profile_acl(request, require_unscoped=True)
     from ..core import sms_otp
 
     return {"data": sms_otp.get_public_gateway_config(base_url=_request_base_url(request))}
@@ -345,6 +347,7 @@ def get_sms_inbox_config(request: Request):
 
 @router.put("/api/v1/sms-inbox/config")
 def update_sms_inbox_config(payload: dict[str, Any], request: Request):
+    security.enforce_plugin_profile_acl(request, require_unscoped=True)
     from ..core import sms_otp
 
     try:
@@ -356,20 +359,23 @@ def update_sms_inbox_config(payload: dict[str, Any], request: Request):
 
 @router.post("/api/v1/sms-inbox/rotate-secret")
 def rotate_sms_inbox_secret(request: Request):
+    security.enforce_plugin_profile_acl(request, require_unscoped=True)
     from ..core import sms_otp
 
     return {"data": sms_otp.rotate_webhook_secret(base_url=_request_base_url(request))}
 
 
 @router.get("/api/v1/sms-inbox/messages")
-def list_sms_inbox_messages(phone: str = "", limit: int = 15):
+def list_sms_inbox_messages(request: Request, phone: str = "", limit: int = 15):
+    security.enforce_plugin_profile_acl(request, require_unscoped=True)
     from ..core import sms_otp
 
     return {"data": {"items": sms_otp.list_recent_messages(phone=phone, limit=limit)}}
 
 
 @router.delete("/api/v1/sms-inbox/messages")
-def clear_sms_inbox_messages(phone: str = ""):
+def clear_sms_inbox_messages(request: Request, phone: str = ""):
+    security.enforce_plugin_profile_acl(request, require_unscoped=True)
     from ..core import sms_otp
 
     return {"data": {"deleted": sms_otp.clear_messages(phone=phone)}}

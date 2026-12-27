@@ -409,11 +409,13 @@ def create_profile(payload: NewProfile):
                 raise HTTPException(422, detail={"code": "INVALID_SOCIAL_ACCOUNT", "message": str(exc)}) from exc
             enc_acc_pwd = encrypt(effective.account_password) or "" if effective.account_password else ""
             can_auto_webrtc_ip = sel_caps is None or chromium_native.WEBRTC_IP_CAPABILITY in sel_caps
-            effective_webrtc = (
-                "proxy"
-                if (effective.proxy_id and effective.webrtc_policy == "standard" and can_auto_webrtc_ip)
-                else effective.webrtc_policy
-            )
+            effective_webrtc = profile_defaults.normalize_new_profile_policies(
+                has_proxy=bool(effective.proxy_id),
+                defaults=global_defs,
+                webrtc_policy=effective.webrtc_policy,
+                explicit_webrtc=True,
+                can_auto_webrtc=can_auto_webrtc_ip,
+            )["webrtc_policy"]
             lang_mode = global_defs.get("language_mode", "auto_ip")
             has_manual_locale = bool((effective.browser_timezone or "").strip() or (effective.browser_language or "").strip())
             locale_auto_val = 0 if (has_manual_locale or lang_mode != "auto_ip") else 1

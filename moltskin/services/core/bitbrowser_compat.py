@@ -591,12 +591,17 @@ def op_browser_update(
 
             from . import profile_defaults
 
-            defs = profile_defaults.get_profile_defaults()
-            eff_local_fonts = str(defs.get("local_fonts") or "restricted")
-            eff_webrtc = "proxy" if proxy_id else str(defs.get("webrtc_policy") or "standard")
-            eff_canvas_noise = int(bool(defs.get("chromium_canvas_noise", False)))
-            eff_audio_noise = int(bool(defs.get("chromium_audio_noise", False)))
-            eff_ua = custom_ua or (str(preset.get("chromium_user_agent") or "") if preset.get("cross_os_simulated") else "")
+            policies = profile_defaults.normalize_new_profile_policies(
+                has_proxy=bool(proxy_id),
+                chromium_user_agent=custom_ua or str(preset.get("chromium_user_agent") or ""),
+                explicit_user_agent=bool(custom_ua),
+                cross_os_simulated=bool(preset.get("cross_os_simulated")),
+            )
+            eff_local_fonts = policies["local_fonts"]
+            eff_webrtc = policies["webrtc_policy"]
+            eff_canvas_noise = int(policies["chromium_canvas_noise"])
+            eff_audio_noise = int(policies["chromium_audio_noise"])
+            eff_ua = policies["chromium_user_agent"]
 
             conn.execute(
                 "INSERT INTO profiles(id, name, group_id, proxy_id, tags, remark, os, "
@@ -849,10 +854,31 @@ def op_windowbounds(
     except (TypeError, ValueError):
         cols = None
 
+    with db.session() as conn:
+        if target_ids is not None:
+            if not target_ids:
+                rows = []
+            else:
+                placeholders = ",".join("?" for _ in target_ids)
+                rows = conn.execute(
+                    f"SELECT id, user_data_dir FROM profiles WHERE status='running' AND headless=0 AND id IN ({placeholders})",
+                    target_ids,
+                ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, user_data_dir FROM profiles WHERE status='running' AND headless=0"
+            ).fetchall()
+    targets = [
+        (str(r["id"]), config.stored_profile_directory(str(r["id"]), r["user_data_dir"]))
+        for r in rows
+    ]
+    if not targets:
+        return _ok({"count": 0, "items": []})
+
     arranged = window_manager.arrange_browser_windows(
-        profile_ids=target_ids,
+        targets,
         layout=layout,
-        cols=cols,
+        columns=cols or 0,
     )
     ok_count = sum(1 for item in arranged if item.get("ok"))
     return _ok({"count": ok_count, "items": arranged})
