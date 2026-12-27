@@ -494,6 +494,15 @@ def op_user_create(payload: dict[str, Any] | None = None) -> dict[str, Any]:
         remark = str(body.get("remark") or "")
         next_ord = int(conn.execute("SELECT COALESCE(MAX(sort_order), 0) + 1 FROM profiles").fetchone()[0])
 
+        from . import profile_defaults
+
+        defs = profile_defaults.get_profile_defaults()
+        eff_local_fonts = str(defs.get("local_fonts") or "restricted")
+        eff_webrtc = "proxy" if proxy_id else str(defs.get("webrtc_policy") or "standard")
+        eff_canvas_noise = int(bool(defs.get("chromium_canvas_noise", False)))
+        eff_audio_noise = int(bool(defs.get("chromium_audio_noise", False)))
+        eff_ua = custom_ua or (str(preset.get("chromium_user_agent") or "") if preset.get("cross_os_simulated") else "")
+
         conn.execute(
             "INSERT INTO profiles(id, name, group_id, proxy_id, tags, remark, os, "
             "fingerprint, user_data_dir, headless, status, created_at, updated_at, sort_order, "
@@ -504,7 +513,7 @@ def op_user_create(payload: dict[str, Any] | None = None) -> dict[str, Any]:
             "browser_language, browser_timezone, locale_auto, browser_window_size, chromium_screen, "
             "chromium_platform, chromium_webgl, chromium_canvas_noise, chromium_audio_noise, chromium_user_agent) "
             "VALUES (?, ?, ?, ?, '[]', ?, 'native', '{}', ?, 0, 'ready', ?, ?, ?, 'chromium', "
-            "'restricted', 'standard', ?, ?, ?, ?, 0, '', ?, ?, ?, ?, ?, '', '', 1, ?, ?, ?, ?, ?, ?, ?)",
+            "?, 'standard', ?, ?, ?, ?, 0, '', ?, ?, ?, ?, ?, '', '', 1, ?, ?, ?, ?, ?, ?, ?)",
             (
                 profile_id,
                 final_name,
@@ -515,8 +524,9 @@ def op_user_create(payload: dict[str, Any] | None = None) -> dict[str, Any]:
                 ts,
                 ts,
                 next_ord,
+                eff_local_fonts,
                 preset.get("geolocation") or "standard",
-                "proxy" if proxy_id else (preset.get("webrtc_policy") or "standard"),
+                eff_webrtc,
                 "custom" if startup_urls else "default",
                 json.dumps(startup_urls, ensure_ascii=False),
                 acc_user,
@@ -528,9 +538,9 @@ def op_user_create(payload: dict[str, Any] | None = None) -> dict[str, Any]:
                 preset.get("chromium_screen") or "",
                 preset.get("chromium_platform") or "",
                 preset.get("chromium_webgl") or "",
-                int(bool(preset.get("chromium_canvas_noise"))),
-                int(bool(preset.get("chromium_audio_noise"))),
-                custom_ua or preset.get("chromium_user_agent") or "",
+                eff_canvas_noise,
+                eff_audio_noise,
+                eff_ua,
             ),
         )
         db.mount_default_extensions(conn, profile_id)

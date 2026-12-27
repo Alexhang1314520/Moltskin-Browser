@@ -1578,7 +1578,7 @@ def _build_starter_fingerprint_bundle(
     eff_webrtc = str(defs.get("webrtc_policy") or "standard")
     if eff_webrtc not in ("standard", "proxy", "disabled"):
         eff_webrtc = "standard"
-    eff_ua = str(preset.get("chromium_user_agent") or "") if preset.get("cross_os") else ""
+    eff_ua = str(preset.get("chromium_user_agent") or "") if preset.get("cross_os_simulated") else ""
     return {
         "chromium_platform": preset["chromium_platform"],
         "chromium_user_agent": eff_ua,

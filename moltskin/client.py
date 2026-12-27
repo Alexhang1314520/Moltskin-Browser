@@ -286,7 +286,7 @@ class MoltskinClient:
                 "chromium_device_memory",
                 "geolocation",
             ]
-            if preset.get("cross_os"):
+            if preset.get("cross_os_simulated"):
                 copy_keys.append("chromium_user_agent")
             for key in copy_keys:
                 if key in preset:

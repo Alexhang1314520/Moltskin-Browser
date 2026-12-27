@@ -155,11 +155,13 @@ $("confirmBatch").onclick = async () => {
           };
         } else {
           const canGeoAuto = !$("bGeolocation").disabled && !$("bGeolocation").querySelector('[value="auto"]')?.disabled;
-          const canWebrtcProxy = !$("bWebrtcPolicy").disabled && !$("bWebrtcPolicy").querySelector('[value="proxy"]')?.disabled;
+          const canWebrtcProxy = Boolean(base.proxy_id) && !$("bWebrtcPolicy").disabled && !$("bWebrtcPolicy").querySelector('[value="proxy"]')?.disabled;
           rowPayload = {
             ...rowPayload,
             chromium_platform: rowPayload.chromium_platform || ($("bChromiumPlatform").disabled ? "" : preset.chromium_platform),
-            chromium_user_agent: rowPayload.chromium_user_agent || ($("bUserAgent").disabled ? "" : preset.chromium_user_agent),
+            chromium_user_agent: rowPayload.chromium_user_agent || (
+              preset.cross_os_simulated && !$("bUserAgent").disabled ? preset.chromium_user_agent : ""
+            ),
             chromium_webgl: rowPayload.chromium_webgl || ($("bChromiumWebgl").disabled ? "" : preset.chromium_webgl),
             chromium_screen: rowPayload.chromium_screen || ($("bChromiumScreen").disabled ? "" : preset.chromium_screen),
             browser_window_size: rowPayload.browser_window_size || ($("bBrowserWindowSize").disabled ? "" : preset.browser_window_size),

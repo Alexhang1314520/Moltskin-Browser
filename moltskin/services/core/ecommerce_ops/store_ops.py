@@ -120,7 +120,7 @@ def _create_new_store_profile(conn: sqlite3.Connection, payload: dict[str, Any])
     eff_webrtc = "proxy" if proxy_id else str(defs.get("webrtc_policy") or "standard")
     eff_canvas_noise = int(bool(defs.get("chromium_canvas_noise", False)))
     eff_audio_noise = int(bool(defs.get("chromium_audio_noise", False)))
-    eff_ua = str(preset.get("chromium_user_agent") or "") if preset.get("cross_os") else ""
+    eff_ua = str(preset.get("chromium_user_agent") or "") if preset.get("cross_os_simulated") else ""
 
     conn.execute(
         """

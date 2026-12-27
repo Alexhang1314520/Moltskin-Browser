@@ -200,7 +200,7 @@ def _build_hardened_bundle(
     use_noise = 1 if fp_mode == "isolated_persona" else 0
     preset["browser_language"] = lang
     preset["browser_timezone"] = tz
-    preset["chromium_user_agent"] = str(preset.get("chromium_user_agent") or "") if preset.get("cross_os") else ""
+    preset["chromium_user_agent"] = str(preset.get("chromium_user_agent") or "") if preset.get("cross_os_simulated") else ""
     preset["chromium_canvas_noise"] = use_noise
     preset["chromium_audio_noise"] = use_noise
     preset["local_fonts"] = str(defs.get("local_fonts") or "restricted")
@@ -793,6 +793,7 @@ def harden_window(profile_id: str, payload: dict[str, Any] | None = None) -> dic
               browser_language = ?,
               browser_timezone = ?,
               locale_auto = 1,
+              local_fonts = ?,
               geolocation = 'auto',
               webrtc_policy = 'proxy',
               chromium_hardware_concurrency = ?,
@@ -810,6 +811,7 @@ def harden_window(profile_id: str, payload: dict[str, Any] | None = None) -> dic
                 preset["browser_window_size"],
                 preset["browser_language"],
                 preset["browser_timezone"],
+                preset["local_fonts"],
                 preset["chromium_hardware_concurrency"],
                 preset["chromium_device_memory"],
                 preset["chromium_canvas_noise"],

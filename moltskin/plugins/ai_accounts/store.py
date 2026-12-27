@@ -1051,6 +1051,13 @@ def create_account(payload: dict[str, Any]) -> dict[str, Any]:
                 grp = conn.execute("SELECT id FROM groups WHERE id = ?", (ai_web_ops.AI_WEB_GROUP_ID,)).fetchone()
             gid = str(grp["id"]) if grp else None
 
+            from moltskin.services.core import profile_defaults
+
+            defs = profile_defaults.get_profile_defaults()
+            eff_local_fonts = str(defs.get("local_fonts") or "restricted")
+            eff_webrtc = "proxy" if proxy_id else str(defs.get("webrtc_policy") or "standard")
+            eff_ua = str(preset.get("chromium_user_agent") or "") if preset.get("cross_os_simulated") else ""
+
             social_plat = prov.id if prov.id in social_accounts.SOCIAL_PLATFORMS else "custom"
             conn.execute(
                 """
@@ -1059,7 +1066,7 @@ def create_account(payload: dict[str, Any]) -> dict[str, Any]:
                   chromium_platform, chromium_user_agent, chromium_webgl,
                   chromium_screen, browser_window_size,
                   browser_language, browser_timezone, locale_auto,
-                  geolocation, webrtc_policy,
+                  local_fonts, geolocation, webrtc_policy,
                   chromium_hardware_concurrency, chromium_device_memory,
                   chromium_canvas_noise, chromium_audio_noise,
                   startup_page, startup_urls, social_platform,
@@ -1069,7 +1076,7 @@ def create_account(payload: dict[str, Any]) -> dict[str, Any]:
                   ?, ?, ?,
                   ?, ?,
                   ?, ?, ?,
-                  'auto', 'proxy',
+                  ?, 'auto', ?,
                   ?, ?,
                   ?, ?,
                   'custom', ?, ?,
@@ -1084,13 +1091,15 @@ def create_account(payload: dict[str, Any]) -> dict[str, Any]:
                     json.dumps([prov.short_name, "AI多账号"], ensure_ascii=False),
                     f"{prov.name} 隔离账号（AI 多账号与额度插件）",
                     preset["chromium_platform"],
-                    preset["chromium_user_agent"],
+                    eff_ua,
                     preset["chromium_webgl"],
                     preset["chromium_screen"],
                     preset["browser_window_size"],
                     eff_lang,
                     eff_tz,
                     0 if timezone_str else 1,
+                    eff_local_fonts,
+                    eff_webrtc,
                     preset["chromium_hardware_concurrency"],
                     preset["chromium_device_memory"],
                     use_noise,

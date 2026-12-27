@@ -395,3 +395,41 @@ def test_issue152_secret_store_enc_prefix_collision_and_full_xml_scan_and_js_cle
     assert "loadSchedules" in agent_js
     proxies_js = (root / "web/js/proxies.js").read_text(encoding="utf-8")
     assert "function renderGroups(" not in proxies_js
+
+
+def test_issues_154_and_155_ui_one_click_preset_and_compat_ai_accounts_follow_defaults(data_dir):
+    from moltskin.plugins.ai_accounts import store as ai_accounts_store
+    from moltskin.services.core import adspower_compat, bitbrowser_compat
+
+    db.init_db()
+    root = Path(__file__).resolve().parents[1]
+
+    # Issue #154: UI one-click preset & batch preset skip WebRTC proxy when no proxy and keep same-OS UA blank
+    profiles_js = (root / "web/js/profiles.js").read_text(encoding="utf-8")
+    assert 'if (field.key === "webrtc_policy" && !hasProxy) continue;' in profiles_js
+    assert 'if (field.key === "chromium_user_agent" && !isCrossOs)' in profiles_js
+    batch_js = (root / "web/js/profiles-batch.js").read_text(encoding="utf-8")
+    assert "Boolean(base.proxy_id)" in batch_js
+
+    # Issue #155: AdsPower & BitBrowser compat profile creation follow profile_defaults
+    ap = adspower_compat.op_user_create({"name": "AdsCompat-155"})
+    ap_pid = ap["data"]["id"]
+    bb = bitbrowser_compat.op_browser_update({"name": "BitCompat-155"})
+    bb_pid = bb["data"]["id"]
+    acc = ai_accounts_store.create_account({"provider": "chatgpt", "alias": "AI-Acc-155"})
+    acc_pid = acc["profile_id"]
+
+    with db.session() as conn:
+        for pid in (ap_pid, bb_pid, acc_pid):
+            row = conn.execute(
+                "SELECT local_fonts, webrtc_policy, chromium_user_agent, chromium_canvas_noise, chromium_audio_noise "
+                "FROM profiles WHERE id=?",
+                (pid,),
+            ).fetchone()
+            assert row is not None
+            assert row["local_fonts"] == "restricted", f"{pid} local_fonts={row['local_fonts']}"
+            assert row["webrtc_policy"] == "standard", f"{pid} webrtc_policy={row['webrtc_policy']}"
+            assert row["chromium_user_agent"] == "", f"{pid} ua={row['chromium_user_agent']!r}"
+            assert row["chromium_canvas_noise"] == 0
+            assert row["chromium_audio_noise"] == 0
+

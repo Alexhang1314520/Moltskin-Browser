@@ -307,8 +307,17 @@ async function applyGeneratedChromiumPreset(osFamily = null) {
       return false;
     }
     const fields = presetControls("f");
+    const hasProxy = Boolean($("fProxy")?.value);
+    const isCrossOs = Boolean(preset.cross_os_simulated);
     for (const field of fields) {
       const control = $("f" + field.control);
+      // Issue #154: keep user's/default WebRTC policy on direct (no-proxy) profiles,
+      // and keep same-OS User-Agent empty so Chromium emits its native kernel UA.
+      if (field.key === "webrtc_policy" && !hasProxy) continue;
+      if (field.key === "chromium_user_agent" && !isCrossOs) {
+        if (!control.value) control.value = "";
+        continue;
+      }
       const value = preset[field.key];
       if (value == null) continue;
       // Valid IANA zones may be absent from the short list of common choices.

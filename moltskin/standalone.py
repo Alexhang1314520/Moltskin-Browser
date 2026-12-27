@@ -248,7 +248,7 @@ def _load_or_create_fingerprint(
         )
         # Same-OS standalone profiles keep native kernel UA (avoiding hardcoded drift) and
         # match desktop restricted local-font defaults.
-        if not fp.get("cross_os"):
+        if not fp.get("cross_os_simulated"):
             fp["chromium_user_agent"] = ""
         fp.setdefault("local_fonts", "restricted")
         fp["canvas_noise_seed"] = _deterministic_u32(str(effective_seed), "canvas")
@@ -419,7 +419,7 @@ def launch_browser(
             proxy_server=proxy_server or None,
             chromium_version=build.version,
             chromium_user_agent=(
-                str(fp.get("chromium_user_agent") or "") if fp.get("cross_os") else ""
+                str(fp.get("chromium_user_agent") or "") if fp.get("cross_os_simulated") else ""
             ),
             block_images=block_images,
             open_dashboard=False,
