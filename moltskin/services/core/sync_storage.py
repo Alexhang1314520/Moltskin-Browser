@@ -266,10 +266,20 @@ class LocalFolderStorage(SyncStorageBackend):
             raise SyncStorageError("目标路径超出同步目录边界") from exc
         return target
 
+    @staticmethod
+    def _win_retry(fn, *, attempts: int = 8):
+        for attempt in range(attempts):
+            try:
+                return fn()
+            except PermissionError:
+                if os.name != "nt" or attempt + 1 >= attempts:
+                    raise
+                time.sleep(0.01 * (attempt + 1))
+
     def get_bytes(self, key: str) -> bytes | None:
         path = self._resolve_path(key)
         try:
-            return path.read_bytes()
+            return self._win_retry(path.read_bytes)
         except FileNotFoundError:
             return None
         except OSError as exc:
@@ -282,14 +292,7 @@ class LocalFolderStorage(SyncStorageBackend):
             path.parent.mkdir(parents=True, exist_ok=True)
             with tmp.open("xb") as f:
                 f.write(data)
-            for attempt in range(5):
-                try:
-                    os.replace(tmp, path)
-                    break
-                except PermissionError:
-                    if os.name != "nt" or attempt == 4:
-                        raise
-                    time.sleep(0.01 * (attempt + 1))
+            self._win_retry(lambda: os.replace(tmp, path))
         except OSError as exc:
             if not isinstance(exc, FileExistsError):
                 with suppress(OSError):
@@ -325,7 +328,7 @@ class LocalFolderStorage(SyncStorageBackend):
         guard = self._resolve_path(posixpath.join(posixpath.dirname(rel), f".{posixpath.basename(rel)}.guard"))
         try:
             guard.parent.mkdir(parents=True, exist_ok=True)
-            with guard.open("a+b") as handle:
+            with self._win_retry(lambda: guard.open("a+b")) as handle:
                 deadline = time.monotonic() + 5
                 while True:
                     try:
@@ -351,7 +354,7 @@ class LocalFolderStorage(SyncStorageBackend):
     def delete(self, key: str) -> None:
         path = self._resolve_path(key)
         try:
-            path.unlink(missing_ok=True)
+            self._win_retry(lambda: path.unlink(missing_ok=True))
         except OSError as exc:
             raise SyncStorageError(f"删除同步文件失败：{exc}") from exc
 

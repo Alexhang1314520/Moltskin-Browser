@@ -505,7 +505,7 @@ def _check_merged_window(row: sqlite3.Row, changes: dict[str, Any], fingerprint:
 
 
 @router.patch("/api/v1/profiles/{profile_id}")
-def update_profile(profile_id: str, request: Request, payload: ProfileUpdate):
+def update_profile(profile_id: str, payload: ProfileUpdate, request: Request = None):
     row = get_profile_row(profile_id)
     provided = payload.model_dump(exclude_unset=True)
     if "engine" in provided and provided["engine"] != row["engine"]:
@@ -580,7 +580,7 @@ def update_profile(profile_id: str, request: Request, payload: ProfileUpdate):
         else:
             fields["totp_secret"] = ""
     if "email_profile_id" in provided:
-        if provided["email_profile_id"]:
+        if provided["email_profile_id"] and request is not None:
             ok_mail_acl, mail_acl_code, mail_acl_msg = security.check_profile_acl(
                 getattr(request.state, "auth", None),
                 [str(provided["email_profile_id"])],
