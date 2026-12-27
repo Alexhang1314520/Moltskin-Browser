@@ -54,6 +54,7 @@ _PROFILE_ID_KEYS = frozenset({
     "target_profile_id",
     "pinned_profile_ids",
     "selected_profile_ids",
+    "email_profile_id",
     "bound_email_profile_id",
     "browser_id",
     "browserId",
@@ -947,6 +948,14 @@ def authorize_api_request(
                 "profile-acl",
             )
         # 1. Unconditionally deny global-resource mutations regardless of smuggled query/body profile_id (Issue #153)
+        # Also block cloning brand-new profiles via `/profiles/{id}/duplicate` under profile-scoped tokens.
+        if m_upper == "POST" and path.startswith("/api/v1/profiles/") and path.endswith("/duplicate"):
+            return (
+                False,
+                "PROFILE_ACL_DENIED",
+                f"当前受限环境白名单 token 不允许克隆创建新环境 {m_upper} {path}",
+                "profile-acl",
+            )
         is_path_bound_sub = any(path.startswith(sp) for sp in _PATH_BOUND_PROFILE_SUBPREFIXES)
         if (
             m_upper not in ("GET", "HEAD")

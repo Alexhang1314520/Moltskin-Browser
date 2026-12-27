@@ -75,9 +75,12 @@ def _can_read_proxy_secrets(request: Request | None) -> bool:
     auth = getattr(getattr(request, "state", None), "auth", None)
     if auth is None:
         return False
+    # External AI callers carrying X-Moltskin-Agent never receive plaintext proxy refresh_url
+    if request.headers.get("x-moltskin-agent", "").strip():
+        return False
     if auth.is_master:
         return True
-    return bool({"admin", "browser-control", "vault"} & set(auth.scopes))
+    return bool({"admin", "vault"} & set(auth.scopes))
 
 
 def serialize_proxy(row: sqlite3.Row, *, include_refresh_url: bool = True) -> dict[str, Any]:

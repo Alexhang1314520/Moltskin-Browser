@@ -57,8 +57,8 @@ def _enforce_navigation_url_policy(request: Request | None, url: str) -> None:
         )
 
 
-def _is_trusted_upload_caller(request: Request | None) -> bool:
-    """Only master/admin non-external-AI callers may attach arbitrary local filesystem paths."""
+def _is_trusted_local_fs_caller(request: Request | None) -> bool:
+    """Only master/admin non-external-AI callers may access arbitrary local filesystem paths."""
     if request is None:
         return False
     from ..core import security
@@ -70,6 +70,56 @@ def _is_trusted_upload_caller(request: Request | None) -> bool:
     if security.is_external_ai_caller(auth, agent_hdr):
         return False
     return bool(auth.is_master or "admin" in auth.scopes)
+
+
+# Backward-compatible alias used by unit tests
+_is_trusted_upload_caller = _is_trusted_local_fs_caller
+
+
+def _allowed_scoped_download_roots() -> list[Path]:
+    from ..core import config
+
+    roots: list[Path] = []
+    for base in (config.DATA_DIR / "downloads", Path.home() / "Downloads"):
+        try:
+            roots.append(base.expanduser().resolve())
+        except OSError:
+            continue
+    raw_extra = os.environ.get("MOLTSKIN_DOWNLOAD_ALLOW_DIRS", "").strip()
+    if raw_extra:
+        for entry in raw_extra.split(os.pathsep):
+            clean = entry.strip()
+            if not clean:
+                continue
+            try:
+                roots.append(Path(clean).expanduser().resolve())
+            except OSError:
+                continue
+    return roots
+
+
+def _enforce_download_dir_policy(request: Request | None, download_dir: str) -> None:
+    """Block scoped tokens / external AI from writing browser downloads into arbitrary host dirs."""
+    if _is_trusted_local_fs_caller(request):
+        return
+    try:
+        cand = Path(download_dir).expanduser().resolve()
+    except OSError as exc:
+        raise HTTPException(
+            403,
+            detail={
+                "code": "DOWNLOAD_PATH_DENIED",
+                "message": "受限 token / 外部 AI 禁止将下载目录指向任意本机路径，仅允许下载到受控下载目录（DATA_DIR/downloads、~/Downloads）或 MOLTSKIN_DOWNLOAD_ALLOW_DIRS 白名单目录",
+            },
+        ) from exc
+    if not _path_within_roots(cand, _allowed_scoped_download_roots()):
+        raise HTTPException(
+            403,
+            detail={
+                "code": "DOWNLOAD_PATH_DENIED",
+                "message": "受限 token / 外部 AI 禁止将下载目录指向任意本机路径，仅允许下载到受控下载目录（DATA_DIR/downloads、~/Downloads）或 MOLTSKIN_DOWNLOAD_ALLOW_DIRS 白名单目录",
+            },
+        )
 
 
 def _allowed_scoped_upload_roots() -> list[Path]:
@@ -457,12 +507,15 @@ class _DownloadScopeResponse(Response):
 
 
 @router.post("/api/v1/profiles/{profile_id}/pages/download-dir")
-async def set_profile_download_dir(profile_id: str, payload: dict[str, Any]):
-    directory = _running_chromium_dir(profile_id)
+async def set_profile_download_dir(profile_id: str, request: Request, payload: dict[str, Any]):
     dl_dir = str(payload.get("download_dir") or "").strip()
     if not dl_dir:
         raise HTTPException(422, detail={"code": "MISSING_DOWNLOAD_DIR", "message": "download_dir 不能为空"})
     behavior = str(payload.get("behavior") or "allow")
+    # Enforce download-dir policy BEFORE _download_slot() can mkdir(parents=True) on disk.
+    if behavior.strip() in ("allow", "allowAndName"):
+        _enforce_download_dir_policy(request, dl_dir)
+    directory = _running_chromium_dir(profile_id)
     if payload.get("scope") == "callback-v1":
         if behavior.strip() != "allow":
             raise HTTPException(422, detail={
@@ -481,11 +534,12 @@ async def set_profile_download_dir(profile_id: str, payload: dict[str, Any]):
 
 
 @router.post("/api/v1/profiles/{profile_id}/pages/download")
-async def download_from_profile_page(profile_id: str, payload: dict[str, Any]):
-    directory = _running_chromium_dir(profile_id)
+async def download_from_profile_page(profile_id: str, request: Request, payload: dict[str, Any]):
     dl_dir = str(payload.get("download_dir") or "").strip()
     if not dl_dir:
         raise HTTPException(422, detail={"code": "MISSING_DOWNLOAD_DIR", "message": "download_dir 不能为空"})
+    _enforce_download_dir_policy(request, dl_dir)
+    directory = _running_chromium_dir(profile_id)
     selector = payload.get("selector")
     x = payload.get("x")
     y = payload.get("y")

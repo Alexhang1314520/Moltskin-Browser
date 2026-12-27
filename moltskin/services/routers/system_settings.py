@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
@@ -24,8 +24,7 @@ from moltskin._chromium import native as chromium_native
 from moltskin import __version__
 from moltskin._platforms import current as host_platform
 
-from ..core import agent as side_agent
-from ..core import chromium, chromium_presets, config, db, default_browser, launcher, profile_defaults, profile_helpers, proxy_checker, proxy_settings, widevine
+from ..core import chromium, chromium_presets, config, db, default_browser, launcher, profile_defaults, profile_helpers, proxy_checker, proxy_settings, security, widevine
 from ..core.profile_helpers import (
     _check_chromium_proxy,
     _check_engine_options,
@@ -545,16 +544,31 @@ def engine():
     }
 
 
+_PUBLIC_SETTINGS_KEYS = frozenset(config.DEFAULTS) | {"widevine_auto_migrated_notice"}
+
+
+def _can_read_admin_settings_secrets(request: Request | None) -> bool:
+    if request is None:
+        return False
+    auth = getattr(getattr(request, "state", None), "auth", None)
+    if auth is None:
+        return False
+    agent_hdr = request.headers.get("x-moltskin-agent", "").strip()
+    if security.is_external_ai_caller(auth, agent_hdr):
+        return False
+    return bool(auth.is_master or "admin" in auth.scopes)
+
+
 @router.get("/api/v1/settings")
-def get_settings():
+def get_settings(request: Request):
     with db.session() as conn:
         rows = conn.execute("SELECT key, value FROM settings").fetchall()
+    # Explicit allowlist prevents internal subsystem tables (e.g., sms_gateway_config with
+    # plaintext webhook_secret, team_sync_config, agent_* vaults) from leaking via /settings.
     data = {
         row["key"]: json.loads(row["value"])
         for row in rows
-        if row["key"] != side_agent.SETTING_API_KEY
-        and not row["key"].startswith("agent_")
-        and not row["key"].startswith("_migration_")
+        if row["key"] in _PUBLIC_SETTINGS_KEYS
     }
     data.setdefault("background_resident", True)
     data.setdefault("quit_on_last_window_close", True)
@@ -573,7 +587,10 @@ def get_settings():
     data.setdefault("ui_mode", "light")
     data.setdefault("social_notify_desktop", True)
     data.setdefault("social_notify_on_success", False)
-    data.setdefault("social_notify_webhook_url", "")
+    raw_webhook = str(data.setdefault("social_notify_webhook_url", "") or "").strip()
+    data["has_social_notify_webhook"] = bool(raw_webhook)
+    if not _can_read_admin_settings_secrets(request):
+        data["social_notify_webhook_url"] = ""
     data.setdefault("social_missed_grace_minutes", 60)
     data["profile_defaults"] = profile_defaults.get_profile_defaults()
     data["data_dir"] = str(config.DATA_DIR)
@@ -630,7 +647,7 @@ def _sync_panel_ui_mode(mode: str) -> None:
 
 
 @router.put("/api/v1/settings")
-def put_settings(payload: dict[str, Any]):
+def put_settings(request: Request, payload: dict[str, Any]):
     # Validate before writing any other setting in the same request. Reading a
     # legacy template remains lossless so the user can still open and fix it.
     if "profile_defaults" in payload:
@@ -706,7 +723,7 @@ def put_settings(payload: dict[str, Any]):
                 _sync_background_resident_flag(bool(value))
             elif key == "ui_mode":
                 _sync_panel_ui_mode(str(value))
-    return get_settings()
+    return get_settings(request)
 
 
 _GITHUB_RELEASES_API = "https://api.github.com/repos/yushui2022/Moltskin-Browser/releases?per_page=12"

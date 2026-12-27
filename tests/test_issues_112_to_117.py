@@ -88,11 +88,16 @@ def test_issue_116_readonly_token_blocked_from_adspower_stop_and_proxy_refresh_u
     assert ro_px["has_refresh_url"] is True
     assert ro_px["refresh_url"] == ""
 
-    # Master and browser-control tokens still receive decrypted refresh_url
+    # Master and vault tokens still receive decrypted refresh_url; safe/browser-control tokens do not
+    vault_tok = security.create_scoped_token("Vault-Reader", ["read-only", "vault"])["token"]
+    vault_client = TestClient(main.app, headers={"Authorization": f"Bearer {vault_tok}"})
     master_px = next(item for item in api.get("/api/v1/proxies").raise_for_status().json()["data"] if item["id"] == px_id)
     assert master_px["refresh_url"] == secret_rot_url
+    vault_px = next(item for item in vault_client.get("/api/v1/proxies").raise_for_status().json()["data"] if item["id"] == px_id)
+    assert vault_px["refresh_url"] == secret_rot_url
     bc_px = next(item for item in bc_client.get("/api/v1/proxies").raise_for_status().json()["data"] if item["id"] == px_id)
-    assert bc_px["refresh_url"] == secret_rot_url
+    assert bc_px["has_refresh_url"] is True
+    assert bc_px["refresh_url"] == ""
 
     # 3. Read-only token MUST NOT call AdsPower GET mutating/control routes (/browser/stop, /browser/start, /user/list)
     stopped_ids: list[str] = []
