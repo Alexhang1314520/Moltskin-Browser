@@ -1,4 +1,4 @@
-"""Offline unit tests for Moltskin's 12-platform CLI (`moltskin/site_cli.py`)."""
+"""Offline unit tests for Moltskin's 11-platform CLI (`moltskin/site_cli.py`)."""
 
 from __future__ import annotations
 
@@ -8,26 +8,27 @@ import pytest
 from moltskin import site_cli
 
 
-def test_site_directory_has_12_platforms_and_193_actions():
+def test_site_directory_has_11_platforms_and_185_actions():
     directory = site_cli.list_site_directory()
-    assert directory["platforms_count"] == 12
-    assert directory["actions_count"] == 193
+    assert directory["platforms_count"] == 11
+    assert directory["actions_count"] == 185
     keys = {s["platform"] for s in directory["builtin_sites"]}
     assert keys == {
         "youtube", "x", "tiktok", "instagram", "linkedin",
-        "douyin", "amazon", "reddit", "github", "hn", "threads", "facebook",
+        "amazon", "reddit", "github", "hn", "threads", "facebook",
     }
+    assert "douyin" not in keys
     assert "bilibili" not in keys
     assert "xhs" not in keys
     ext_names = {e["name"] for e in directory["external_official_clis"]}
-    assert {"douyin-open-cli", "gh"} <= ext_names
+    assert "gh" in ext_names
+    assert "douyin-open-cli" not in ext_names
 
 
 def test_platform_aliases_resolve_cleanly():
     assert site_cli.resolve_platform("yt") == "youtube"
     assert site_cli.resolve_platform("twitter") == "x"
     assert site_cli.resolve_platform("ig") == "instagram"
-    assert site_cli.resolve_platform("dy") == "douyin"
     assert site_cli.resolve_platform("amz") == "amazon"
     assert site_cli.resolve_platform("li") == "linkedin"
     assert site_cli.resolve_platform("gh") == "github"
@@ -44,7 +45,6 @@ def test_platform_aliases_resolve_cleanly():
         ("tiktok", "profile", "@tiktok", "tiktok.com/@tiktok"),
         ("ig", "profile", "@instagram", "instagram.com/instagram/"),
         ("linkedin", "jobs", "AI Engineer", "linkedin.com/jobs/search/?keywords=AI+Engineer"),
-        ("dy", "hot", "", "douyin.com/hot"),
         ("amazon", "product", "B09B8V1LZ3", "amazon.com/dp/B09B8V1LZ3"),
         ("reddit", "hot", "LocalLLaMA", "reddit.com/r/LocalLLaMA/hot/"),
         ("github", "trending", "", "github.com/trending"),
@@ -77,7 +77,7 @@ def test_format_site_output_json_md_table():
     assert "AI Agents Explained" in as_table
 
     dir_md = site_cli.format_site_output(site_cli.list_site_directory(), "md")
-    assert "12 Platforms · 193 Actions" in dir_md
+    assert "11 Platforms · 185 Actions" in dir_md
 
 
 def test_run_site_action_validation_errors():
@@ -86,6 +86,12 @@ def test_run_site_action_validation_errors():
 
     with pytest.raises(ValueError, match="Unknown platform"):
         site_cli.run_site_action(_DummySession(), "unknown_site", "search", query="x")
+
+    with pytest.raises(ValueError, match="Unknown platform"):
+        site_cli.run_site_action(_DummySession(), "douyin", "hot")
+
+    with pytest.raises(ValueError, match="Unknown platform"):
+        site_cli.run_site_action(_DummySession(), "dy", "hot")
 
     with pytest.raises(ValueError, match="Unknown platform"):
         site_cli.run_site_action(_DummySession(), "xhs", "search", query="x")
@@ -206,7 +212,7 @@ def test_chromium_patch_orthogonality_and_geolocation_ownership():
     assert "current_result_->get_position()->timestamp = base::Time::Now();" in p07_text
 
 
-def test_site_cli_passive_network_intercept_douyin_and_tiktok():
+def test_site_cli_passive_network_intercept_tiktok():
     """Passive CDP Network JSON interception returns rich exact integers with mode='network_intercept'."""
     class _NetInterceptSession:
         def __init__(self, captures):
@@ -214,7 +220,7 @@ def test_site_cli_passive_network_intercept_douyin_and_tiktok():
             self.dom_called = 0
 
         def list_profiles(self):
-            return [{"id": "p1", "name": "cli-douyin"}]
+            return [{"id": "p1", "name": "TikTok · 短视频主号"}]
 
         def use_profile(self, name, **_kw):
             return {"id": "p1", "name": name}
@@ -229,41 +235,37 @@ def test_site_cli_passive_network_intercept_douyin_and_tiktok():
             self.dom_called += 1
             return {"result": {"items": []}}
 
-    # 1. Douyin profile: user/profile/other + aweme/post
-    dy_sess = _NetInterceptSession([
+    # 1. TikTok profile: user/detail + post/item_list
+    tt_prof_sess = _NetInterceptSession([
         {
-            "url": "https://www.douyin.com/aweme/v1/web/user/profile/other/?sec_user_id=abc",
+            "url": "https://www.tiktok.com/api/user/detail/?uniqueId=creator_a",
             "data": {
-                "user": {
-                    "nickname": "数码测评师",
-                    "unique_id": "tech_demo",
-                    "follower_count": 128450,
-                    "following_count": 42,
-                    "total_favorited": 3910200,
-                    "aweme_count": 88,
-                    "signature": "真实测评",
+                "userInfo": {
+                    "user": {"nickname": "Creator A", "uniqueId": "creator_a", "signature": "Tech setups"},
+                    "stats": {"followerCount": 128450, "followingCount": 42, "heartCount": 3910200, "videoCount": 88},
                 }
             },
         },
         {
-            "url": "https://www.douyin.com/aweme/v1/web/aweme/post/?sec_user_id=abc",
+            "url": "https://www.tiktok.com/api/post/item_list/?secUid=abc",
             "data": {
-                "aweme_list": [
+                "itemList": [
                     {
-                        "aweme_id": "73000123456",
-                        "desc": "实测 USB-C 扩展坞",
-                        "statistics": {"digg_count": 12483, "comment_count": 412, "play_count": 983412},
+                        "id": "73000123456",
+                        "desc": "USB-C dock review",
+                        "author": {"uniqueId": "creator_a"},
+                        "stats": {"diggCount": 12483, "commentCount": 412, "playCount": 983412},
                     }
                 ]
             },
         },
     ])
-    dy_res = site_cli.run_site_action(dy_sess, "douyin", "profile", query="https://www.douyin.com/user/abc", limit=5)
-    assert dy_res["mode"] == "network_intercept"
-    assert dy_sess.dom_called == 0
-    assert dy_res["profile_meta"]["followers"] == 128450
-    assert dy_res["items"][0]["likes"] == 12483
-    assert dy_res["items"][0]["url"] == "https://www.douyin.com/video/73000123456"
+    tt_prof_res = site_cli.run_site_action(tt_prof_sess, "tiktok", "profile", query="@creator_a", limit=5)
+    assert tt_prof_res["mode"] == "network_intercept"
+    assert tt_prof_sess.dom_called == 0
+    assert tt_prof_res["profile_meta"]["followers"] == 128450
+    assert tt_prof_res["items"][0]["likes"] == 12483
+    assert tt_prof_res["items"][0]["url"] == "https://www.tiktok.com/@creator_a/video/73000123456"
 
     # 2. TikTok video detail: extracts exact stats via passive network capture
     tt_sess = _NetInterceptSession([
@@ -295,10 +297,10 @@ def test_site_cli_passive_network_falls_back_to_dom_without_double_navigate():
             self.dom_calls = 0
 
         def list_profiles(self):
-            return [{"id": "p_yt", "name": "YouTube · 频道主号"}]
+            return [{"id": "p_tt", "name": "TikTok · 短视频主号"}]
 
         def use_profile(self, name, **_kw):
-            return {"id": "p_yt", "name": name}
+            return {"id": "p_tt", "name": name}
 
         def capture_network_json(self, url, patterns, **_kw):
             return {"target_id": "t1", "url": url, "captures": []}
@@ -311,14 +313,14 @@ def test_site_cli_passive_network_falls_back_to_dom_without_double_navigate():
             self.dom_calls += 1
             return {
                 "result": {
-                    "url": "https://www.youtube.com/results?search_query=ai",
-                    "title": "ai - YouTube",
-                    "items": [{"title": "SSR Fallback Video", "url": "https://www.youtube.com/watch?v=123"}],
+                    "url": "https://www.tiktok.com/search?q=ai",
+                    "title": "ai - TikTok",
+                    "items": [{"title": "SSR Fallback Video", "url": "https://www.tiktok.com/@a/video/123"}],
                 }
             }
 
     sess = _FallbackSession()
-    res = site_cli.run_site_action(sess, "douyin", "search", query="ai", wait_seconds=2.0)
+    res = site_cli.run_site_action(sess, "tiktok", "search", query="ai", wait_seconds=2.0)
     assert sess.nav_calls == 0
     assert sess.dom_calls == 1
     assert res["mode"] == "isolated_browser"

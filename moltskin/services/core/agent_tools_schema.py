@@ -158,7 +158,7 @@ AGENT_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "search_scrape_endpoints",
-            "description": "在「采集接口市场」里查找可用的数据采集接口（覆盖 YouTube/TikTok/Instagram/X/Reddit/Amazon/Facebook 等 12 个平台、190+ 接口）。按平台、类型或关键词筛选，最多返回 15 条，返回每个接口的 action、是否需要参数、登录要求。",
+            "description": "在「采集接口市场」里查找可用的数据采集接口（覆盖 YouTube/TikTok/Instagram/X/Reddit/Amazon/Facebook 等 11 个平台、185 个接口）。按平台、类型或关键词筛选，最多返回 15 条，返回每个接口的 action、是否需要参数、登录要求。",
             "parameters": {
                 "type": "object",
                 "properties": {

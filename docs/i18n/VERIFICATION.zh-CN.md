@@ -63,7 +63,7 @@ python3 scripts/verify_moltskin.py --proxy socks5://user:pass@host:port
 | 层级 | 包含模块 | 架构与扩展机制 |
 | :--- | :--- | :--- |
 | **Core 核心底座** | 10 组 C++ 补丁 Chromium `159` 主线（`158`/`156` 按需切换）、环境/代理/Cookie/凭证物理隔离、Fail-Closed 更新器与便携口令备份、Scoped Token + 每环境 ACL，以及 **15 个核心 MCP/CLI 浏览器原语**（`list/create/launch/stop_profile`、`assign_profile_proxy`、`navigate/snapshot/click/fill/hover/scroll/press_key/upload/screenshot/wait_for_page`）。 | 持续回归测试与上游同步的主力核心底座。 |
-| **可选插件与站点适配器** | 可按需启停的内置垂直工作台插件（AI 叠号台、AI 网页、社媒运营、跨境电商、数据采集）、Open-Core 外部扩展加载机制（`extensions_loader.py`），以及 12 平台 193 条站点快捷命令（`moltskin-browser site`）。 | 模块化热插拔架构：控制台内随时开关或加载本地插件目录，站点命令支持 `~/.moltskin/adapters/*.py` 热扩展并在网站改版时自动回退通用 `snapshot_page` 原语。 |
+| **可选插件与站点适配器** | 可按需启停的内置垂直工作台插件（AI 叠号台、AI 网页、社媒运营、跨境电商、数据采集）、Open-Core 外部扩展加载机制（`extensions_loader.py`），以及 11 平台 185 条站点快捷命令（`moltskin-browser site`）。 | 模块化热插拔架构：控制台内随时开关或加载本地插件目录，站点命令支持 `~/.moltskin/adapters/*.py` 热扩展并在网站改版时自动回退通用 `snapshot_page` 原语。 |
 
 ### 生产维护与自动化上游跟进
 

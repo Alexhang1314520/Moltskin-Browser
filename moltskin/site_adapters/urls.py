@@ -247,22 +247,6 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
             return q if q.startswith("http") else f"https://www.linkedin.com/in/{q.strip('/')}/"
         if a == "company":
             return q if q.startswith("http") else f"https://www.linkedin.com/company/{q.strip('/')}/"
-    elif p == "douyin":
-        if a == "hot":
-            return "https://www.douyin.com/hot"
-        if a == "discover":
-            return "https://www.douyin.com/discover"
-        if a == "search":
-            return f"https://www.douyin.com/search/{quote(q)}"
-        if a == "search_users":
-            return f"https://www.douyin.com/search/{quote(q)}?type=user"
-        if a == "hashtag":
-            tag = q.lstrip("#").strip()
-            return f"https://www.douyin.com/search/{quote('#' + tag)}"
-        if a == "profile":
-            return q if q.startswith("http") else f"https://www.douyin.com/user/{q.strip('/')}"
-        if a in ("video", "comments"):
-            return q if q.startswith("http") else f"https://www.douyin.com/video/{q.strip('/')}"
     elif p == "reddit":
         if a == "search":
             return f"https://www.reddit.com/search/?q={enc}"

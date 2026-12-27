@@ -462,10 +462,6 @@ def _try_window_fetch_path(
 NETWORK_JSON_RULES: dict[tuple[str, str], dict[str, Any]] = {
     # Note: SSR-initial-load search pages (e.g. youtube search) embed page-1 results in HTML
     # and do not fire XHR on initial load, so they stay on fast isolated-world DOM extraction.
-    ("douyin", "profile"): {"patterns": ("/aweme/v1/web/user/profile/other", "/aweme/v1/web/aweme/post"), "min_captures": 2, "settle_seconds": 0.6},
-    ("douyin", "search"): {"patterns": ("/aweme/v1/web/general/search", "/aweme/v1/web/search/item"), "min_captures": 1},
-    ("douyin", "video"): {"patterns": ("/aweme/v1/web/aweme/detail",), "min_captures": 1},
-    ("douyin", "hot"): {"patterns": ("/aweme/v1/web/hot/search/list",), "min_captures": 1},
     ("tiktok", "profile"): {"patterns": ("/api/post/item_list", "/api/user/detail"), "min_captures": 2, "settle_seconds": 0.6},
     ("tiktok", "search"): {"patterns": ("/api/search/general/full", "/api/search/item/full"), "min_captures": 1},
     ("tiktok", "feed"): {"patterns": ("/api/recommend/item_list",), "min_captures": 1},
@@ -498,85 +494,7 @@ def _parse_network_json(
     detail_video: dict[str, Any] = {}
     detail_note: dict[str, Any] = {}
 
-    if platform == "douyin":
-        for cap in captures:
-            data = cap.get("data") or {}
-            if not isinstance(data, dict):
-                continue
-            if action == "profile":
-                user = data.get("user")
-                if isinstance(user, dict) and user.get("nickname"):
-                    profile_meta = {
-                        "name": str(user.get("nickname") or ""),
-                        "handle": str(user.get("unique_id") or user.get("short_id") or ""),
-                        "followers": user.get("follower_count") or user.get("mplatform_followers_count"),
-                        "following": user.get("following_count"),
-                        "likes": user.get("total_favorited"),
-                        "videos": user.get("aweme_count"),
-                        "bio": str(user.get("signature") or "").strip(),
-                    }
-                for aw in data.get("aweme_list") or []:
-                    if not isinstance(aw, dict):
-                        continue
-                    aid = str(aw.get("aweme_id") or "")
-                    stats = aw.get("statistics") or {}
-                    items.append({
-                        "title": str(aw.get("desc") or "").strip() or f"视频 {aid}",
-                        "author": str((aw.get("author") or {}).get("nickname") or profile_meta.get("name") or ""),
-                        "likes": stats.get("digg_count"),
-                        "comments": stats.get("comment_count"),
-                        "views": stats.get("play_count"),
-                        "url": f"https://www.douyin.com/video/{aid}" if aid else "",
-                    })
-                    if len(items) >= lim:
-                        break
-            elif action == "search":
-                raw_list = data.get("data") or data.get("aweme_list") or []
-                for entry in raw_list:
-                    aw = (entry.get("aweme_info") if isinstance(entry, dict) else None) or entry
-                    if not isinstance(aw, dict) or not aw.get("aweme_id"):
-                        continue
-                    aid = str(aw.get("aweme_id"))
-                    stats = aw.get("statistics") or {}
-                    items.append({
-                        "title": str(aw.get("desc") or "").strip() or f"视频 {aid}",
-                        "author": str((aw.get("author") or {}).get("nickname") or ""),
-                        "likes": stats.get("digg_count"),
-                        "comments": stats.get("comment_count"),
-                        "url": f"https://www.douyin.com/video/{aid}",
-                    })
-                    if len(items) >= lim:
-                        break
-            elif action == "video":
-                aw = data.get("aweme_detail")
-                if isinstance(aw, dict):
-                    aid = str(aw.get("aweme_id") or "")
-                    stats = aw.get("statistics") or {}
-                    detail_video = {
-                        "aweme_id": aid,
-                        "title": str(aw.get("desc") or "").strip(),
-                        "author": str((aw.get("author") or {}).get("nickname") or ""),
-                        "likes": stats.get("digg_count"),
-                        "comments": stats.get("comment_count"),
-                        "shares": stats.get("share_count"),
-                        "collects": stats.get("collect_count"),
-                        "url": f"https://www.douyin.com/video/{aid}" if aid else "",
-                    }
-            elif action == "hot":
-                words = (data.get("data") or {}).get("word_list") or data.get("word_list") or []
-                for w in words:
-                    if not isinstance(w, dict) or not w.get("word"):
-                        continue
-                    word = str(w["word"])
-                    items.append({
-                        "title": word,
-                        "points": w.get("hot_value"),
-                        "url": f"https://www.douyin.com/search/{quote_plus(word)}",
-                    })
-                    if len(items) >= lim:
-                        break
-
-    elif platform == "tiktok":
+    if platform == "tiktok":
         for cap in captures:
             data = cap.get("data") or {}
             if not isinstance(data, dict):

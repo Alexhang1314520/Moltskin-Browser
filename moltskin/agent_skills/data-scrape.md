@@ -1,7 +1,7 @@
 ---
 name: data-scrape
 title: 数据采集（接口市场 / 达人与评价抓取）
-summary: 193 个平台采集接口（YouTube、TikTok、Instagram、Reddit、Amazon、Facebook 等）；先查接口再运行，比手动翻网页快得多。
+summary: 185 个平台采集接口（YouTube、TikTok、Instagram、Reddit、Amazon、Facebook 等）；先查接口再运行，比手动翻网页快得多。
 workspace: scraper
 tools: search_scrape_endpoints, run_scrape, list_profiles, snapshot_page, run_browser_steps
 ---

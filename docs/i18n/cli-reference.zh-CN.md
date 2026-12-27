@@ -39,7 +39,7 @@
 | `moltskin-browser open [url] [--background]` | 启动或聚焦「个人浏览器」（加 `--background` 后台静默不抢焦点） | `~120 ms` |
 | `moltskin-browser profiles [--group 组] [--tag 标签] [--running]` | 列出窗口清单（含面板 `#serial_number`、`group_name`、`tags`、`proxy_summary`） | `~30 ms` |
 | `moltskin-browser run [--profile <名\|ID\|#序号>] [--create] [--draft-only] [--session ID] <<'EOF' ... EOF` | 通用批处理脚本（持久 `@N` 引用、`[hidden]` 隐藏上传框、长文自适应拟人输入、`--draft-only` 发布硬锁、`wait_for_human()` 扫码交接） | 视步骤而定 |
-| `moltskin-browser site list [--format md\|table\|json]` | 查看全部内置平台与接口（12 平台 193 条动作）+ 检测本机已装官方 CLI（`douyin-open-cli`、`gh`） | `~20 ms` |
+| `moltskin-browser site list [--format md\|table\|json]` | 查看全部内置平台与接口（11 平台 185 条动作）+ 检测本机已装官方 CLI（`gh`） | `~20 ms` |
 | `moltskin-browser site <平台> <动作> [参数]` | 执行内置结构化站点命令（支持 `--profile`、`--limit`、`--format`、`--proxy`、`--kernel`） | 见下表 |
 | `moltskin-browser autofill -p <窗口> [--submit] [--email-otp\|--sms-otp]` | 拟人自动填入已托管账密、6 位 2FA 动态码或绑定邮箱/短信验证码（含防钓鱼跨源拦截） | `~0.8–2.2 s` |
 | `moltskin-browser totp -p <窗口> [--platform 平台]` | 基于保存的 `Base32` 或 `otpauth://` 密钥实时生成 6 位 TOTP 动态码 | `~25 ms` |
@@ -58,11 +58,11 @@
 
 ---
 
-## 三、可选平台快捷命令速查（12 平台 · 193 条动作）
+## 三、可选平台快捷命令速查（11 平台 · 185 条动作）
 
-> **扩展与容错机制**：运行 `moltskin-browser site list` 可查看全部 12 个内置平台（含 Threads、Facebook 共 193 条动作）。内置 5 层采集降级链路，网站改版时自动回退通用 `snapshot_page` 语义快照，并支持通过 `~/.moltskin/adapters/*.py` 免重编热扩展（详见 [SITE_ADAPTERS.md](../SITE_ADAPTERS.md)）。任意未收录网站可直接使用 `moltskin-browser run` 或通用 MCP 原语驱动。
+> **扩展与容错机制**：运行 `moltskin-browser site list` 可查看全部 11 个内置平台（含 Threads、Facebook 共 185 条动作）。内置 5 层采集降级链路，网站改版时自动回退通用 `snapshot_page` 语义快照，并支持通过 `~/.moltskin/adapters/*.py` 免重编热扩展（详见 [SITE_ADAPTERS.md](../SITE_ADAPTERS.md)）。任意未收录网站可直接使用 `moltskin-browser run` 或通用 MCP 原语驱动。
 >
-> 支持平台简称别名：`yt`→`youtube`、`twitter`→`x`、`ig`/`ins`→`instagram`、`li`→`linkedin`、`dy`→`douyin`、`amz`→`amazon`、`th`→`threads`、`fb`/`meta`→`facebook`、`gh`→`github`、`hackernews`→`hn`。
+> 支持平台简称别名：`yt`→`youtube`、`twitter`→`x`、`ig`/`ins`→`instagram`、`li`→`linkedin`、`amz`→`amazon`、`th`→`threads`、`fb`/`meta`→`facebook`、`gh`→`github`、`hackernews`→`hn`。
 
 ### 1. YouTube (`youtube` / `yt`) — 5 条
 | 命令 | 功能 | 登录要求 | 典型耗时（冷启动 / 复用新页 / 同页复用） |
@@ -81,17 +81,7 @@
 | `moltskin-browser site tiktok search "<词>"` | 搜索 TikTok 视频 | 部分需登录 | `~3.8s` / `~1.8s` |
 | `moltskin-browser site tiktok feed` | 推荐流浏览提取 | 免登录 | `~3.5s` / `~1.5s` |
 
-### 3. 抖音 (`douyin` / `dy`) — 4 条
-> 如本机已安装官方 `douyin-open-cli`，`moltskin-browser site list` 会自动识别联动；未安装时可直接走隔离窗口。
-
-| 命令 | 功能 | 登录要求 | 典型耗时（冷启动 / 复用） |
-| :--- | :--- | :--- | :--- |
-| `moltskin-browser site douyin hot` | 抖音实时热点榜 | 免登录 | `~3.5s` / `~1.5s` |
-| `moltskin-browser site douyin search "<词>"` | 搜索抖音视频 | 建议登录 | `~4.0s` / `~1.8s` |
-| `moltskin-browser site douyin profile "<主页URL>"` | 达人主页（昵称、粉丝/获赞、简介、作品） | 建议登录 | `~4.0s` / `~1.8s` |
-| `moltskin-browser site douyin video "<URL>"` | 单条视频详情（作者、标题、点赞/评论/收藏） | 建议登录 | `~3.8s` / `~1.6s` |
-
-### 4. X / Twitter (`x` / `twitter`) — 4 条
+### 3. X / Twitter (`x` / `twitter`) — 4 条
 | 命令 | 功能 | 登录要求 | 典型耗时（冷启动 / 复用） |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site x search "<词>"` | 实时推文搜索（作者、正文、赞/转/评） | 需登录 1 次 | `~4.0s` / `~1.6s` |
@@ -99,21 +89,21 @@
 | `moltskin-browser site x profile "@handle"` | 博主画像（简介、粉丝/关注、近期推文） | 需登录 1 次 | `~3.8s` / `~1.5s` |
 | `moltskin-browser site x thread "<推文URL>"` | 提取整条长推 Thread 与热门回复 | 需登录 1 次 | `~4.0s` / `~1.6s` |
 
-### 5. Instagram (`instagram` / `ig`) — 3 条
+### 4. Instagram (`instagram` / `ig`) — 3 条
 | 命令 | 功能 | 登录要求 | 典型耗时（冷启动 / 复用） |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site ig profile "@handle"` | 博主主页（帖子/粉丝/关注数、简介、近期作品） | 需登录 1 次 | `~3.8s` / `~1.5s` |
 | `moltskin-browser site ig search "<标签>"` | 按 Hashtag 浏览热门帖子 | 需登录 1 次 | `~3.8s` / `~1.6s` |
 | `moltskin-browser site ig post "<URL>"` | 单条帖子/Reel 链接与文案提取 | 需登录 1 次 | `~3.5s` / `~1.5s` |
 
-### 6. LinkedIn (`linkedin` / `li`) — 3 条
+### 5. LinkedIn (`linkedin` / `li`) — 3 条
 | 命令 | 功能 | 登录要求 | 典型耗时（冷启动 / 复用） |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site linkedin search "<词>"` | 综合搜索人脉与公司 | 需登录 1 次 | `~4.0s` / `~1.8s` |
 | `moltskin-browser site linkedin jobs "<职位>"` | 招聘职位检索 | 免登录/登录更全 | `~3.8s` / `~1.6s` |
 | `moltskin-browser site linkedin profile "<URL>"` | 个人主页（姓名、头衔、地区） | 需登录 1 次 | `~3.8s` / `~1.6s` |
 
-### 7. Amazon (`amazon` / `amz`) — 2 条
+### 6. Amazon (`amazon` / `amz`) — 2 条
 > 默认自动使用独立侦察窗口 `cli-amazon`，绝不触碰你的主力卖家店铺窗口。
 
 | 命令 | 功能 | 登录要求 | 实测耗时（冷启动 / 复用新词 / 同页复用） |
@@ -121,32 +111,32 @@
 | `moltskin-browser site amazon search "<词>"` | 商品搜索（ASIN、价格、评分、评论数、是否广告） | 免登录 | **`4,577ms`** / **`1,401ms`** / **`235ms`** |
 | `moltskin-browser site amazon product <ASIN>` | 单品深度解析（品牌、价格、评分、库存、五点卖点） | 免登录 | `~4.5s` / `~1.5s` |
 
-### 8. Reddit (`reddit`) — 2 条
+### 7. Reddit (`reddit`) — 2 条
 | 命令 | 功能 | 登录要求 | 典型耗时（冷启动 / 复用） |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site reddit search "<词>"` | 全站帖子搜索 | 视出口 IP 需登录 | `~3.2s` / `~1.5s` |
 | `moltskin-browser site reddit hot [板块名]` | 热门帖或指定 Subreddit 热榜 | 视出口 IP 需登录 | `~3.0s` / `~1.4s` |
 
-### 9. GitHub (`github` / `gh`) — 3 条
+### 8. GitHub (`github` / `gh`) — 3 条
 | 命令 | 功能 | 登录要求 | 典型耗时 |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site github repo <owner/name>` | 仓库详情（Star/Fork/License/最新 Release/Topics） | 免登录 | **`~300–600ms`**（Fast API） |
 | `moltskin-browser site github search "<词>"` | 仓库按 Star 搜索 | 免登录 | **`~300–600ms`**（Fast API） |
 | `moltskin-browser site github trending` | GitHub 今日趋势榜 | 免登录 | **`~2.9s`**（冷启动）/ `~1.1s`（复用） |
 
-### 10. Hacker News (`hn`) — 2 条
+### 9. Hacker News (`hn`) — 2 条
 | 命令 | 功能 | 登录要求 | 实测耗时 |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site hn top` | 首页热榜（标题、分数、评论数、原链接） | 免登录 | **`~809ms`**（Fast API） |
 | `moltskin-browser site hn search "<词>"` | 历史与最新文章检索 | 免登录 | **`~755ms`**（Fast API） |
 
-### 11. Threads (`threads` / `th`) — 7 条
+### 10. Threads (`threads` / `th`) — 7 条
 | 命令 | 功能 | 登录要求 | 典型耗时（冷启动 / 复用） |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site threads profile "@handle"` | 博主主页与近期 Threads 动态 | 可选登录 | `~3.5s` / `~1.4s` |
 | `moltskin-browser site threads search "<词>"` | 搜索话题动态（另含 `post`、`replies`、`reposts`、`recent`、`search_users`） | 需登录 1 次 | `~3.8s` / `~1.6s` |
 
-### 12. Facebook (`facebook` / `fb`) — 26 条
+### 11. Facebook (`facebook` / `fb`) — 26 条
 | 命令 | 功能 | 登录要求 | 典型耗时（冷启动 / 复用） |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site fb page "<主页名>"` | 公共主页动态、视频、Reels、活动与评价提取 | 可选登录 | `~3.8s` / `~1.5s` |

@@ -168,7 +168,7 @@ moltskin-browser run --profile "B站专栏"   --draft-only --session "job-bili" 
 wait
 ```
 
-### 模板 C：12 平台结构化极速探路采集（`site`）与社媒日历错峰群发（`social`）
+### 模板 C：11 平台结构化极速探路采集（`site`）与社媒日历错峰群发（`social`）
 
 ```bash
 # 发帖前低 Token 极速采集热点与竞品（比抓整页 DOM 省 ~90% Token）
@@ -186,5 +186,5 @@ moltskin-browser social fanout --profiles "xhs-01,xhs-02" --title "新品发布"
 ## 5. AI Agent 进阶速查索引
 
 - **批处理原语与 `@N` 定位器手册**：[`skills/moltskin-browser/SKILL.md`](../../skills/moltskin-browser/SKILL.md)（或终端执行 `moltskin-browser help`）
-- **CLI 全命令参考（15 个子命令 + 12 大平台采集器）**：[`docs/i18n/cli-reference.zh-CN.md`](cli-reference.zh-CN.md)
+- **CLI 全命令参考（15 个子命令 + 11 大平台采集器）**：[`docs/i18n/cli-reference.zh-CN.md`](cli-reference.zh-CN.md)
 - **REST API 与 71 个内置 MCP 工具字典**：[`docs/API.md`](../API.md)

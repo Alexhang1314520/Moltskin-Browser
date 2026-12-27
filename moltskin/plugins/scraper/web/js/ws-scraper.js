@@ -1225,7 +1225,7 @@
     }
   });
 
-  /* ---------------- 5.5 多平台 CLI 极速采集工作台（12 平台 · 193 动作） ---------------- */
+  /* ---------------- 5.5 多平台 CLI 极速采集工作台（11 平台 · 185 动作） ---------------- */
   const SCLI_PLATFORM_STYLE = {
     youtube: {
       bg: "#ffffff", fg: "#FF0000", svg: "b-youtube", sizeCls: "wide-glyph",
@@ -1243,10 +1243,6 @@
       bg: "radial-gradient(circle at 30% 107%, #fdf497 0%, #fdf497 5%, #fd5949 45%, #d6249f 60%, #285AEB 90%)",
       fg: "#ffffff", svg: "b-instagram",
       desc: "支持达人主页粉丝/帖子数与简介、单帖详情及话题探索",
-    },
-    douyin: {
-      bg: "#000000", fg: "#ffffff", svg: "b-tiktok-color",
-      desc: "支持抖音视频搜索、实时热榜、达人主页粉丝获赞与作品列表",
     },
     amazon: {
       bg: "#232F3E", fg: "#ffffff", svg: "b-amazon-color",
@@ -1297,10 +1293,6 @@
       { action: "profile", query: "@instagram", label: "查主页：@instagram" },
       { action: "search", query: "minimalistdesk", label: "探话题：#minimalistdesk" },
     ],
-    douyin: [
-      { action: "hot", query: "", label: "看抖音实时热榜" },
-      { action: "search", query: "效率工具", label: "搜视频：效率工具" },
-    ],
     amazon: [
       { action: "search", query: "usb c hub", label: "搜商品：usb c hub" },
       { action: "product", query: "B09B8V1LZ3", label: "查 ASIN：B09B8V1LZ3" },
@@ -1333,7 +1325,7 @@
 
   const SCLI_STORE_KEY = "moltskin.scli.state.v3";
   const SCLI_HISTORY_KEY = "moltskin.scli.history.v1";
-  const SCLI_PLAT_ORDER = ["youtube", "tiktok", "douyin", "x", "instagram", "amazon", "linkedin", "reddit", "threads", "facebook", "github", "hn"];
+  const SCLI_PLAT_ORDER = ["youtube", "tiktok", "x", "instagram", "amazon", "linkedin", "reddit", "threads", "facebook", "github", "hn"];
   const SCLI_CAT_ICON = { search: "search", trending: "bolt", user_info: "at", post: "window", comment: "send", transcript: "list", shop: "tag", jobs: "folder", hashtag: "at", discover: "globe", media: "window", live: "bolt", ads: "tag", utility: "list", relation: "at" };
   const SCLI_LOGIN_TEXT = { none: "免登录", recommended: "建议登录", required: "需登录" };
   const SCLI_ITEM_METRICS = [
@@ -1406,10 +1398,6 @@
     if (h.endsWith("instagram.com")) {
       if (/^\/(p|reel)\//.test(path)) return { platform: "instagram", action: "post" };
       if (/^\/[A-Za-z0-9_.]+\/?$/.test(path)) return { platform: "instagram", action: "profile" };
-    }
-    if (h.endsWith("douyin.com")) {
-      if (path.startsWith("/video/")) return { platform: "douyin", action: "video" };
-      if (path.startsWith("/user/")) return { platform: "douyin", action: "profile" };
     }
     if (/(^|\.)amazon\./.test(h) && /\/(dp|gp\/product)\//.test(path)) return { platform: "amazon", action: "product" };
     if (h.endsWith("linkedin.com") && /^\/(in|company)\//.test(path)) return { platform: "linkedin", action: "profile" };
@@ -1560,10 +1548,11 @@
   function renderScliHistory() {
     const row = $("scliHistoryRow");
     if (!row) return;
-    const items = scliHistory.slice(0, 8);
+    const items = scliHistory.filter((h) => Boolean(scliEndpoint(h.p, h.a))).slice(0, 8);
     row.hidden = !items.length;
     if (!items.length) { row.replaceChildren(); return; }
-    row.innerHTML = `<span class="smk-recent-label">最近调用</span>` + items.map((h, idx) => {
+    row.innerHTML = `<span class="smk-recent-label">最近调用</span>` + items.map((h) => {
+      const idx = scliHistory.indexOf(h);
       const ep = scliEndpoint(h.p, h.a);
       return `<button type="button" class="smk-recent-chip" data-scli-hist="${idx}" title="${esc(ep?.title || h.a)}${h.q ? ` · ${esc(h.q)}` : ""}">
         ${renderScliPlatIcon(h.p, "xs")}<span>${esc(ep?.title || h.a)}${h.q ? ` · ${esc(h.q)}` : ""}</span>${typeof h.count === "number" ? `<em>${h.count}</em>` : ""}
@@ -1572,11 +1561,16 @@
   }
 
   function renderScliMarket() {
+    const validPlats = new Set((scliDirectory?.sites || []).map((s) => s.platform));
+    if (scliPrefs.filters.plat !== "all" && validPlats.size && !validPlats.has(scliPrefs.filters.plat)) {
+      scliPrefs.filters.plat = "all";
+      scliSavePrefs();
+    }
     renderScliStats();
     renderScliFilters();
     renderScliHistory();
     renderScliGrid();
-    if ($("navScraperCliSites")) $("navScraperCliSites").textContent = String(scliEndpoints.length || 193);
+    if ($("navScraperCliSites")) $("navScraperCliSites").textContent = String(scliEndpoints.length || 185);
   }
 
   /* ---------- 调试抽屉 ---------- */

@@ -44,7 +44,7 @@ Common `moltskin launch` options also include `--language <tag>`, `--timezone <I
 | `moltskin-browser open [url] [--background]` | Launch or focus the personal Default Main Browser (`个人浏览器`), optionally opening a URL | `~120 ms` |
 | `moltskin-browser profiles [--group G] [--tag T] [--running]` | List profiles with `#serial_number`, `group_name`, `tags`, `proxy_summary`, and `kernel_version` | `~30 ms` |
 | `moltskin-browser run [--profile <name\|id\|#serial>] [--create] [--draft-only] [--session ID] <<'EOF' ... EOF` | Universal heredoc batch runner (`@N` persistent refs, `[hidden]` file uploads, adaptive biometric typing, `--draft-only` publish lock, `wait_for_human()` handoff) | Step-dependent |
-| `moltskin-browser site list [--format md\|table\|json]` | List all built-in platforms / actions (12 platforms, 193 actions) and detect locally installed official CLIs (`douyin-open-cli`, `gh`) | `~20 ms` |
+| `moltskin-browser site list [--format md\|table\|json]` | List all built-in platforms / actions (11 platforms, 185 actions) and detect locally installed official CLIs (`gh`) | `~20 ms` |
 | `moltskin-browser site <platform> <action> [args]` | Run a structured site command (supports `--profile`, `--limit`, `--format`, `--proxy`, `--kernel`) | See tables below |
 | `moltskin-browser autofill -p <ref> [--submit] [--email-otp\|--sms-otp]` | Biometrically type saved login username, password, 2FA TOTP, or bound email/SMS OTP (anti-phishing origin checked) | `~0.8–2.2 s` |
 | `moltskin-browser totp -p <ref> [--platform KEY]` | Generate the current 6-digit RFC 6238 2FA code from stored `Base32` or `otpauth://` secret | `~25 ms` |
@@ -63,11 +63,11 @@ Common `moltskin launch` options also include `--language <tag>`, `--timezone <I
 
 ---
 
-## 3. Pluggable Site Commands (12 Platforms · 193 Actions)
+## 3. Pluggable Site Commands (11 Platforms · 185 Actions)
 
-> **Extensibility & Resilience**: Run `moltskin-browser site list` to view all 12 built-in platforms (193 actions, including Threads & Facebook). Adapters automatically fall back to generic `snapshot_page` semantic snapshots whenever an upstream page redesigns, and support zero-rebuild hot-extension via `~/.moltskin/adapters/*.py` (see [SITE_ADAPTERS.md](SITE_ADAPTERS.md)). For arbitrary websites, use `moltskin-browser run` or generic MCP primitives (`snapshot_page` + `click` / `fill` / `upload`).
+> **Extensibility & Resilience**: Run `moltskin-browser site list` to view all 11 built-in platforms (185 actions, including Threads & Facebook). Adapters automatically fall back to generic `snapshot_page` semantic snapshots whenever an upstream page redesigns, and support zero-rebuild hot-extension via `~/.moltskin/adapters/*.py` (see [SITE_ADAPTERS.md](SITE_ADAPTERS.md)). For arbitrary websites, use `moltskin-browser run` or generic MCP primitives (`snapshot_page` + `click` / `fill` / `upload`).
 >
-> Platform aliases: `yt` → `youtube`, `twitter` → `x`, `ig`/`ins` → `instagram`, `li` → `linkedin`, `dy` → `douyin`, `amz` → `amazon`, `th` → `threads`, `fb`/`meta` → `facebook`, `gh` → `github`, `hackernews` → `hn`.
+> Platform aliases: `yt` → `youtube`, `twitter` → `x`, `ig`/`ins` → `instagram`, `li` → `linkedin`, `amz` → `amazon`, `th` → `threads`, `fb`/`meta` → `facebook`, `gh` → `github`, `hackernews` → `hn`.
 
 ### 1. YouTube (`youtube` / `yt`) — 5 commands
 | Command | Action | Login Required | Observed Latency (Cold / Warm Nav / Same Tab) |
@@ -86,17 +86,7 @@ Common `moltskin launch` options also include `--language <tag>`, `--timezone <I
 | `moltskin-browser site tiktok search "<query>"` | Search TikTok videos | Sometimes | `~3.8s` / `~1.8s` |
 | `moltskin-browser site tiktok feed` | Extract For-You feed items | None | `~3.5s` / `~1.5s` |
 
-### 3. Douyin (`douyin` / `dy`) — 4 commands
-> If the official `douyin-open-cli` is installed locally, `moltskin-browser site list` detects it automatically; otherwise commands run via an isolated browser profile.
-
-| Command | Action | Login Required | Observed Latency (Cold / Warm) |
-| :--- | :--- | :--- | :--- |
-| `moltskin-browser site douyin hot` | Douyin live trending board | None | `~3.5s` / `~1.5s` |
-| `moltskin-browser site douyin search "<query>"` | Search Douyin videos | Recommended | `~4.0s` / `~1.8s` |
-| `moltskin-browser site douyin profile "<URL>"` | Creator page (nickname, followers/likes, bio, videos) | Recommended | `~4.0s` / `~1.8s` |
-| `moltskin-browser site douyin video "<URL>"` | Single video details (author, title, likes/comments/saves) | Recommended | `~3.8s` / `~1.6s` |
-
-### 4. X / Twitter (`x` / `twitter`) — 4 commands
+### 3. X / Twitter (`x` / `twitter`) — 4 commands
 | Command | Action | Login Required | Observed Latency (Cold / Warm) |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site x search "<query>"` | Search posts (author, body, likes/reposts/replies) | Sign in once | `~4.0s` / `~1.6s` |
@@ -104,21 +94,21 @@ Common `moltskin launch` options also include `--language <tag>`, `--timezone <I
 | `moltskin-browser site x profile "@handle"` | Account profile (bio, followers/following, recent posts) | Sign in once | `~3.8s` / `~1.5s` |
 | `moltskin-browser site x thread "<post URL>"` | Extract full thread and top replies | Sign in once | `~4.0s` / `~1.6s` |
 
-### 5. Instagram (`instagram` / `ig`) — 3 commands
+### 4. Instagram (`instagram` / `ig`) — 3 commands
 | Command | Action | Login Required | Observed Latency (Cold / Warm) |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site ig profile "@handle"` | Profile overview (posts/followers/following, bio, recent media) | Sign in once | `~3.8s` / `~1.5s` |
 | `moltskin-browser site ig search "<tag>"` | Browse top posts by hashtag | Sign in once | `~3.8s` / `~1.6s` |
 | `moltskin-browser site ig post "<URL>"` | Extract post/Reel URL and caption | Sign in once | `~3.5s` / `~1.5s` |
 
-### 6. LinkedIn (`linkedin` / `li`) — 3 commands
+### 5. LinkedIn (`linkedin` / `li`) — 3 commands
 | Command | Action | Login Required | Observed Latency (Cold / Warm) |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site linkedin search "<query>"` | Combined people and company search | Sign in once | `~4.0s` / `~1.8s` |
 | `moltskin-browser site linkedin jobs "<role>"` | Job listings search | Optional (more results when signed in) | `~3.8s` / `~1.6s` |
 | `moltskin-browser site linkedin profile "<URL>"` | Public profile summary (name, headline, location) | Sign in once | `~3.8s` / `~1.6s` |
 
-### 7. Amazon (`amazon` / `amz`) — 2 commands
+### 6. Amazon (`amazon` / `amz`) — 2 commands
 > Uses a dedicated scout profile `cli-amazon` by default so your main seller profiles are never touched.
 
 | Command | Action | Login Required | Observed Latency (Cold / Warm Query / Same Tab) |
@@ -126,32 +116,32 @@ Common `moltskin launch` options also include `--language <tag>`, `--timezone <I
 | `moltskin-browser site amazon search "<query>"` | Product search (ASIN, price, rating, reviews, sponsored flag) | None | **`4,577ms`** / **`1,401ms`** / **`235ms`** |
 | `moltskin-browser site amazon product <ASIN>` | Product detail extraction (brand, price, rating, availability, bullets) | None | `~4.5s` / `~1.5s` |
 
-### 8. Reddit (`reddit`) — 2 commands
+### 7. Reddit (`reddit`) — 2 commands
 | Command | Action | Login Required | Observed Latency (Cold / Warm) |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site reddit search "<query>"` | Site-wide post search | Depends on exit IP | `~3.2s` / `~1.5s` |
 | `moltskin-browser site reddit hot [subreddit]` | Front page or subreddit hot posts | Depends on exit IP | `~3.0s` / `~1.4s` |
 
-### 9. GitHub (`github` / `gh`) — 3 commands
+### 8. GitHub (`github` / `gh`) — 3 commands
 | Command | Action | Login Required | Observed Latency |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site github repo <owner/name>` | Repository metadata (stars, forks, license, latest release, topics) | None | **`~300–600ms`** (Fast API) |
 | `moltskin-browser site github search "<query>"` | Search repositories sorted by stars | None | **`~300–600ms`** (Fast API) |
 | `moltskin-browser site github trending` | GitHub daily trending repositories | None | **`~2.9s`** (Cold) / `~1.1s` (Warm) |
 
-### 10. Hacker News (`hn`) — 2 commands
+### 9. Hacker News (`hn`) — 2 commands
 | Command | Action | Login Required | Observed Latency |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site hn top` | Front-page top stories (title, score, comments, URL) | None | **`~809ms`** (Fast API) |
 | `moltskin-browser site hn search "<query>"` | Search historical and recent stories | None | **`~755ms`** (Fast API) |
 
-### 11. Threads (`threads` / `th`) — 7 commands
+### 10. Threads (`threads` / `th`) — 7 commands
 | Command | Action | Login Required | Typical Latency (Cold / Warm) |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site threads profile "@handle"` | Creator profile & recent Threads posts | Optional | `~3.5s` / `~1.4s` |
 | `moltskin-browser site threads search "<query>"` | Search public Threads discussions (plus `post`, `replies`, `reposts`, `recent`, `search_users`) | Sign in once | `~3.8s` / `~1.6s` |
 
-### 12. Facebook (`facebook` / `fb`) — 26 commands
+### 11. Facebook (`facebook` / `fb`) — 26 commands
 | Command | Action | Login Required | Typical Latency (Cold / Warm) |
 | :--- | :--- | :--- | :--- |
 | `moltskin-browser site fb page "<handle>"` | Public Page posts, videos, reels, events & reviews | Optional | `~3.8s` / `~1.5s` |

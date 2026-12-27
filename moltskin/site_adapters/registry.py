@@ -10,7 +10,7 @@ from typing import Any, Callable
 
 DEFAULT_ADAPTERS_DIR = Path.home() / ".moltskin" / "adapters"
 
-# Explicit Core vs Community support boundary for the 12 built-in platforms.
+# Explicit Core vs Community support boundary for the 11 built-in platforms.
 # - "stable": Backed by public APIs, RSS/oEmbed, or low-churn structured endpoints.
 # - "community": Dynamic anti-bot social frontends maintained best-effort via real
 #   isolated browser sessions + passive network JSON + generic snapshot fallback.
@@ -56,11 +56,6 @@ PLATFORM_SUPPORT_TIERS: dict[str, dict[str, str]] = {
         "support_label_zh": "Tier 2 · 社区维护（浏览器会话 + 自动回退）",
     },
     "linkedin": {
-        "support_tier": "community",
-        "support_label": "Tier 2 · Community Best-Effort (Browser + Fallback)",
-        "support_label_zh": "Tier 2 · 社区维护（浏览器会话 + 自动回退）",
-    },
-    "douyin": {
         "support_tier": "community",
         "support_label": "Tier 2 · Community Best-Effort (Browser + Fallback)",
         "support_label_zh": "Tier 2 · 社区维护（浏览器会话 + 自动回退）",

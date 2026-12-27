@@ -7,12 +7,6 @@ from typing import Any
 
 EXTERNAL_CLIS: tuple[dict[str, str], ...] = (
     {
-        "name": "douyin-open-cli",
-        "platform": "抖音 (Douyin Official)",
-        "binary": "douyin-open-cli",
-        "purpose": "Official Douyin CLI (transcripts, comments, dry-run publish, AI clone)",
-    },
-    {
         "name": "gh",
         "platform": "GitHub Official",
         "binary": "gh",
@@ -26,7 +20,6 @@ PLATFORM_ALIASES: dict[str, str] = {
     "twitter": "x",
     "ig": "instagram",
     "ins": "instagram",
-    "dy": "douyin",
     "gh": "github",
     "hackernews": "hn",
     "amz": "amazon",
@@ -105,16 +98,6 @@ SITE_SPECS: dict[str, dict[str, Any]] = {
             'moltskin-browser site linkedin search "AI founder" --limit 8',
             'moltskin-browser site linkedin jobs "AI Engineer" --limit 8',
             'moltskin-browser site linkedin company "openai"',
-        ],
-    },
-    "douyin": {
-        "label": "抖音 (Douyin)",
-        "actions": ("hot", "search", "profile", "video", "search_users", "hashtag", "comments", "discover"),
-        "default_profile": "cli-douyin",
-        "examples": [
-            'moltskin-browser site douyin hot --limit 8',
-            'moltskin-browser site dy profile "https://www.douyin.com/user/..."',
-            'moltskin-browser site dy video "https://www.douyin.com/video/..."',
         ],
     },
     "amazon": {

@@ -32,7 +32,7 @@ from .jobs import create_job, create_record_manual
 
 
 # ---------------------------------------------------------------------------
-# Multi-Platform CLI Acquisition Hub (12 Platforms · 41 Actions)
+# Multi-Platform CLI Acquisition Hub (11 Platforms · 185 Actions)
 # ---------------------------------------------------------------------------
 
 from ..scraper_cli_catalog import (  # noqa: F401
@@ -373,7 +373,7 @@ def set_collect_window(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def get_site_cli_directory() -> dict[str, Any]:
-    """Return enriched 12-platform directory + eligible browser profiles for the Web UI."""
+    """Return enriched 11-platform directory + eligible browser profiles for the Web UI."""
     from .... import site_cli
 
     raw = site_cli.list_site_directory()

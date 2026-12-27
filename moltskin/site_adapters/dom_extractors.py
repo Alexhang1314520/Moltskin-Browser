@@ -308,53 +308,6 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
   return {{ url: location.href, title: document.title, login_required: loginWall, items: out }};
 }})()"""
 
-    if p == "douyin" and a == "profile":
-        return f"""(() => {{
-  const lim = {lim};
-  const name = (document.querySelector('h1, [data-e2e="user-info"] h1')?.textContent || '').trim();
-  const stats = Array.from(document.querySelectorAll('[data-e2e="user-info-follow"], [data-e2e="user-info-fans"], [data-e2e="user-info-like"], [data-e2e="user-info"] div[class*="count"]'))
-    .map(el => el.textContent.replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 4);
-  const bio = (document.querySelector('[data-e2e="user-info"] span[class*="desc"], [data-e2e="user-bio"]')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 220);
-  const out = [];
-  const seen = new Set();
-  for (const a of document.querySelectorAll('a[href*="/video/"], a[href*="/note/"]')) {{
-    if (out.length >= lim) break;
-    if (!a.href || seen.has(a.href)) continue;
-    seen.add(a.href);
-    const title = (a.getAttribute('title') || a.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 160);
-    if (title) out.push({{ title, url: a.href }});
-  }}
-  const loginWall = Boolean(document.querySelector('#login-pannel, .login-guide-container'));
-  return {{ url: location.href, title: document.title, login_required: loginWall, profile_meta: name ? {{ name, stats, bio }} : null, items: out }};
-}})()"""
-
-    if p == "douyin" and a == "video":
-        return """(() => {
-  const title = (document.querySelector('h1, [data-e2e="video-desc"]')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 260);
-  const author = (document.querySelector('[data-e2e="video-author-name"], a[href*="/user/"]')?.textContent || '').trim();
-  const likes = (document.querySelector('[data-e2e="video-player-digg"]')?.textContent || '').trim();
-  const comments = (document.querySelector('[data-e2e="feed-comment-icon"]')?.textContent || '').trim();
-  const collects = (document.querySelector('[data-e2e="video-player-collect"]')?.textContent || '').trim();
-  return { url: location.href, title: title || document.title, video: title ? { title, author, likes, comments, collects, url: location.href } : null };
-})()"""
-
-    if p == "douyin":
-        return f"""(() => {{
-  const lim = {lim};
-  const out = [];
-  const seen = new Set();
-  for (const a of document.querySelectorAll('a[href*="/video/"], a[href*="/note/"], [data-e2e="scroll-list"] li a')) {{
-    if (out.length >= lim) break;
-    const href = a.href || '';
-    if (!href || seen.has(href)) continue;
-    seen.add(href);
-    const title = (a.getAttribute('title') || a.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 180);
-    if (title) out.push({{ title, url: href }});
-  }}
-  const loginWall = Boolean(document.querySelector('#login-pannel, .login-guide-container'));
-  return {{ url: location.href, title: document.title, login_required: loginWall, items: out }};
-}})()"""
-
     if p == "youtube" and a == "video":
         return """(() => {
   const title = (document.querySelector('h1.ytd-watch-metadata, h1.title')?.textContent || '').replace(/\\s+/g, ' ').trim();

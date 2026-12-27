@@ -170,7 +170,7 @@ moltskin-browser run --profile "B站专栏"   --draft-only --session "job-bili" 
 wait
 ```
 
-### Template C: 12-Platform Structured Recon (`site`) & Staggered Social Calendar (`social`)
+### Template C: 11-Platform Structured Recon (`site`) & Staggered Social Calendar (`social`)
 
 ```bash
 # Fast structured recon before writing posts (saves ~90% tokens vs raw DOM scraping)
@@ -190,5 +190,5 @@ moltskin-browser social fanout --profiles "xhs-01,xhs-02" --title "Launch Note" 
 ## 5. Next References for AI Agents
 
 - **Batch Scripting & `@N` Locator Skill**: [`skills/moltskin-browser/SKILL.md`](../skills/moltskin-browser/SKILL.md) (or run `moltskin-browser help`)
-- **Full CLI Reference (15 Subcommands + 12 Site Adapters)**: [`docs/cli-reference.md`](cli-reference.md)
+- **Full CLI Reference (15 Subcommands + 11 Site Adapters)**: [`docs/cli-reference.md`](cli-reference.md)
 - **REST API & 71 MCP Tools Reference**: [`docs/API.md`](API.md)

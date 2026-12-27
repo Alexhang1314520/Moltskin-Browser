@@ -42,13 +42,14 @@ def test_directory_exposes_support_tiers_for_all_platforms() -> None:
     clear_custom_adapters()
     directory = site_cli.list_site_directory()
     sites = {s["platform"]: s for s in directory["builtin_sites"]}
-    assert len(sites) == 12
+    assert len(sites) == 11
+    assert "douyin" not in sites
     assert "bilibili" not in sites
     assert "xhs" not in sites
     for name in ("github", "hn", "reddit", "youtube", "amazon"):
         assert sites[name]["support_tier"] == "stable"
         assert "Tier 1" in sites[name]["support_label"]
-    for name in ("x", "tiktok", "instagram", "linkedin", "douyin", "facebook", "threads"):
+    for name in ("x", "tiktok", "instagram", "linkedin", "facebook", "threads"):
         assert sites[name]["support_tier"] == "community"
         assert "Tier 2" in sites[name]["support_label"]
     assert get_platform_support_meta("instagram")["support_tier"] == "community"

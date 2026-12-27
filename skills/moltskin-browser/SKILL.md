@@ -18,12 +18,12 @@ moltskin-browser profiles --group "跨境品牌店铺"  # Filter profiles by gro
 
 > **Binary path fallback**: If `moltskin-browser` is not yet in the current shell's `PATH` right after one-click installation, invoke `~/.local/bin/moltskin-browser` directly on macOS/Linux or `"%USERPROFILE%\.local\bin\moltskin-browser.cmd"` on Windows.
 
-## Quick Check & Built-In 12-Platform CLI (`site`)
+## Quick Check & Built-In 11-Platform CLI (`site`)
 
-For 12 platforms (**YouTube, X, TikTok, Instagram, LinkedIn, Douyin, Amazon, Reddit, GitHub, Hacker News, Threads, Facebook** — 193 vertical creator/content/search commands; run `site list` to browse them all), prefer `moltskin-browser site` first — it uses sub-second direct APIs where available or fast isolated-world extraction on Moltskin profiles, saving ~90% tokens compared to multi-turn raw DOM snapshots. Add `--format table` or `--format md` for human-readable output (for other platforms such as Bilibili or Xiaohongshu, use `moltskin-browser run` heredoc scripts):
+For 11 platforms (**YouTube, X, TikTok, Instagram, LinkedIn, Amazon, Reddit, GitHub, Hacker News, Threads, Facebook** — 185 vertical creator/content/search commands; run `site list` to browse them all), prefer `moltskin-browser site` first — it uses sub-second direct APIs where available or fast isolated-world extraction on Moltskin profiles, saving ~90% tokens compared to multi-turn raw DOM snapshots. Add `--format table` or `--format md` for human-readable output (for other platforms such as Bilibili or Xiaohongshu, use `moltskin-browser run` heredoc scripts):
 
 ```bash
-# List all 12 built-in platform CLIs (193 actions) + detected host official CLIs (e.g. douyin-open-cli, gh)
+# List all 11 built-in platform CLIs (185 actions) + detected host official CLIs (e.g. gh)
 moltskin-browser site list --format md
 
 # Creator profile (followers + recent works) & content intelligence
@@ -31,8 +31,6 @@ moltskin-browser site youtube channel "@JeffSu" --limit 5 --format table
 moltskin-browser site youtube search "AI agent" --limit 5
 moltskin-browser site youtube transcript "https://www.youtube.com/watch?v=FwOTs4UxQS4"
 moltskin-browser site youtube comments "https://www.youtube.com/watch?v=FwOTs4UxQS4" --limit 8
-moltskin-browser site douyin hot --limit 8
-moltskin-browser site douyin profile "https://www.douyin.com/user/..."
 moltskin-browser site ig profile "@instagram" --limit 6
 moltskin-browser site linkedin jobs "AI Engineer" --limit 8
 moltskin-browser site amazon search "usb c hub" --limit 8

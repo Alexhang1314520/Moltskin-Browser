@@ -254,7 +254,8 @@ def test_packaged_skill_md_synced_and_truthful():
     pkg_skill = Path(__file__).resolve().parents[1] / "moltskin" / "_skills" / "moltskin-browser" / "SKILL.md"
     assert root_skill.read_bytes() == pkg_skill.read_bytes()
     text = root_skill.read_text(encoding="utf-8")
-    assert "12 platforms" in text
+    assert "11 platforms" in text
+    assert "site douyin" not in text
     assert "site bilibili" not in text
     assert "site xhs" not in text
     assert "159.0.8154.113" in text

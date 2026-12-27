@@ -72,7 +72,6 @@ _GENERIC_ID_ACL_PREFIXES = (
 )
 _GLOBAL_ROUTES_DENIED_FOR_PROFILE_ACL = frozenset({
     ("POST", "/api/v1/profiles"),
-    ("POST", "/api/v1/profiles/daily-check/clear-today"),
     ("DELETE", "/api/v1/trash/profiles"),
     ("POST", "/api/v1/agent/chat"),
     ("POST", "/api/v1/agent/confirm"),
