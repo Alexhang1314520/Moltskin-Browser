@@ -151,6 +151,7 @@ def test_ai_quickstart_routing_links_and_heredoc_syntax():
         ROOT / "docs" / "AI_QUICKSTART.md",
         ROOT / "docs" / "i18n" / "AI_QUICKSTART.zh-CN.md",
         ROOT / "docs" / "i18n" / "CONTRIBUTING.zh-CN.md",
+        ROOT / "docs" / "i18n" / "README.fr.md",
         ROOT / "docs" / "i18n" / "README.zh-CN.md",
         ROOT / "docs" / "cli-reference.md",
         ROOT / "docs" / "i18n" / "cli-reference.zh-CN.md",

@@ -102,7 +102,7 @@ Connectez **Antigravity**, **Claude Code**, **Codex**, **Cursor**, **Playwright*
   ```
 
 <details>
-<summary><strong>Configuration Codex / Cursor et outils MCP intégrés (71)</strong></summary>
+<summary><strong>Configuration Codex / Cursor et outils MCP intégrés (72)</strong></summary>
 
 ```toml
 # OpenAI Codex (~/.codex/config.toml)
@@ -120,7 +120,7 @@ command = "/path/to/Moltskin-Browser/.venv/bin/moltskin-mcp"
 | **Profils et empreintes (14)** | `list_profiles`, `get_profile`, `create_profile`, `update_profile`, `trash_profile`, `batch_profiles`, `launch_profile`, `stop_profile`, `profile_status`, `verify_profile`, `run_self_test`, `reset_fingerprint`, `engine_info`, `get_cdp_endpoint` |
 | **Proxy et GeoIP (8)** | `parse_proxy_text`, `test_proxy`, `get_direct_ip`, `assign_profile_proxy`, `align_profile_proxy`, `list_proxies`, `create_proxy`, `check_proxy` |
 | **Contrôle de page via CDP (24)** | `list_pages`, `new_page`, `open_or_reuse_tab`, `activate_page`, `close_page`, `navigate_page`, `navigate_history`, `wait_for_page`, `snapshot_page`, `run_browser_steps`, `move_mouse`, `click_page`, `hover_page`, `drag_page`, `scroll_page`, `fill_page`, `press_key`, `handle_dialog`, `upload_file_to_page`, `download_click`, `capture_network_json`, `evaluate_page`, `screenshot_page`, `default_browser_status` |
-| **Identifiants, social, synchronisation et favoris (12)** | `get_profile_totp`, `autofill_profile_login`, `paste_as_human`, `arrange_windows`, `broadcast_windows`, `warmup_profile`, `manage_bookmarks`, `stage_social_media`, `schedule_social_post`, `batch_schedule_social_posts`, `list_social_calendar`, `run_social_calendar_task` |
+| **Identifiants, social, synchronisation et favoris (13)** | `get_profile_totp`, `autofill_profile_login`, `paste_as_human`, `arrange_windows`, `broadcast_windows`, `warmup_profile`, `manage_bookmarks`, `stage_social_media`, `schedule_social_post`, `fanout_social_post`, `batch_schedule_social_posts`, `list_social_calendar`, `run_social_calendar_task` |
 | **État, extensions et planifications (13)** | `get_cookies`, `set_cookies`, `copy_cookies`, `sync_profile_state`, `list_extensions`, `set_profile_extensions`, `list_schedules`, `create_schedule`, `run_schedule`, `list_groups`, `create_group`, `list_tags`, `stats` |
 
 </details>
@@ -142,7 +142,7 @@ command = "/path/to/Moltskin-Browser/.venv/bin/moltskin-mcp"
 
 ## Communauté
 
-Les issues, suggestions de fonctionnalités et Pull Requests sont très bienvenues sur [GitHub Issues](https://github.com/yushui2022/Moltskin-Browser/issues). Moltskin restera **open source en permanence, sans module payant**, construit et maintenu avec la communauté.
+Les issues, suggestions de fonctionnalités et Pull Requests sont très bienvenues sur [GitHub Issues](https://github.com/yushui2022/Moltskin-Browser/issues) et [Discussions](https://github.com/yushui2022/Moltskin-Browser/discussions) — veuillez lire [CONTRIBUTING.md](../../CONTRIBUTING.md) avant d'ouvrir une PR. Moltskin restera **open source en permanence, sans module payant**, construit et maintenu avec la communauté.
 
 Rejoignez les **groupes WeChat Moltskin Browser** pour les discussions techniques et les retours (si le groupe 1 atteint le plafond de 200 membres par scan QR, scannez le groupe 2 ; si un code QR expire, ouvrez une issue pour une invitation renouvelée) :
 
