@@ -458,3 +458,14 @@ def test_mcp_scoped_media_streaming_fallback_and_fanout_draft_mode(plugins_app, 
     assert batch["created_count"] == 1
     assert batch["tasks"][0]["publish_mode"] == "draft"
     assert batch["tasks"][0]["media_urls"] == [staged["url"]]
+
+
+def test_social_publisher_detects_x_onboarding_login_redirect(monkeypatch, tmp_path):
+    from moltskin.services.core import social_publishers
+
+    monkeypatch.setattr(
+        social_publishers,
+        "_current_url",
+        lambda _pdir: "https://x.com/i/jf/onboarding/web?redirect_after_login=%2Fcompose%2Fpost&mode=login",
+    )
+    assert social_publishers._check_login_required(tmp_path) is True
