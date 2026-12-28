@@ -1732,7 +1732,7 @@ def capture_network_json(
 
 @mcp.tool(annotations=_WRITE)
 def download_click(
-    download_dir: str,
+    download_dir: str = "",
     profile_id: str = "",
     selector: str = "",
     x: float | None = None,
@@ -1740,25 +1740,35 @@ def download_click(
     target_id: str = "",
     timeout: float = 30.0,
     input_mode: str = "auto",
+    stage_to_media_vault: bool = False,
 ) -> dict[str, Any]:
-    """Click a download button (`@N`/CSS or `x,y`) and wait for the downloaded file inside `download_dir`."""
+    """Click a download button (`@N`/CSS or `x,y`) and wait for the downloaded file inside `download_dir`.
+
+    Set `stage_to_media_vault=True` to automatically ingest the downloaded video/image into Moltskin's media vault
+    (returns `staged_media.url`, ready for `upload_file_to_page`, `schedule_social_post`, or `fanout_social_post`
+    even under scoped non-admin tokens). When `stage_to_media_vault=True`, `download_dir` may be omitted to use
+    Moltskin's managed `DATA_DIR/downloads` directory.
+    """
     pid = _resolve_profile_id(profile_id)
     sel, eff_tid = _resolve_mcp_selector(pid, selector, target_id)
-    return _request(
-        "POST",
-        f"/profiles/{pid}/pages/download",
-        json=_mcp_input_payload(
+    eff_timeout = float(timeout or 30.0)
+    req_kwargs: dict[str, Any] = {
+        "json": _mcp_input_payload(
             {
                 "download_dir": download_dir,
                 "selector": sel or None,
                 "x": x,
                 "y": y,
                 "target_id": eff_tid,
-                "timeout": timeout,
+                "timeout": eff_timeout,
+                "stage_to_media_vault": bool(stage_to_media_vault),
             },
             input_mode=input_mode,
         ),
-    )
+    }
+    if eff_timeout > 150.0:
+        req_kwargs["timeout"] = max(180.0, eff_timeout + 30.0)
+    return _request("POST", f"/profiles/{pid}/pages/download", **req_kwargs)
 
 
 @mcp.tool(annotations=_WRITE)
@@ -2121,27 +2131,65 @@ def manage_bookmarks(
 # ---------------------------------------------------------------------------
 
 
+class _FileByteStream:
+    """Re-iterable chunked file stream so large video uploads never buffer 512 MB in RAM and stay retry-safe."""
+
+    def __init__(self, path: Path, chunk_size: int = 1024 * 1024) -> None:
+        self._path = path
+        self._chunk_size = chunk_size
+
+    def __iter__(self):
+        with self._path.open("rb") as fh:
+            while True:
+                chunk = fh.read(self._chunk_size)
+                if not chunk:
+                    break
+                yield chunk
+
+
+def _upload_local_media_stream(src: Path) -> dict[str, Any]:
+    size = src.stat().st_size
+    headers = {
+        "Content-Type": "application/octet-stream",
+        "Content-Length": str(size),
+    }
+    if size <= 16 * 1024 * 1024:
+        return _request(
+            "POST",
+            "/social-ops/media",
+            params={"filename": src.name},
+            content=src.read_bytes(),
+            headers=headers,
+        )
+    return _request(
+        "POST",
+        "/social-ops/media",
+        params={"filename": src.name},
+        content=_FileByteStream(src),
+        headers=headers,
+        timeout=max(180.0, 60.0 + size / (1024 * 1024)),
+    )
+
+
 def _stage_local_or_remote_media(
     *,
     file_path: str = "",
     filename: str = "",
     data_base64: str = "",
 ) -> dict[str, Any]:
-    api_url, _ = _resolve_connection()
+    api_url, token = _get_cached_connection()
     is_local_daemon = "127.0.0.1" in api_url or "localhost" in api_url
     clean_path = str(file_path or "").strip()
     if clean_path:
         src = Path(clean_path).expanduser().resolve()
-        if is_local_daemon and src.is_file():
-            return _request("POST", "/social-ops/media", json={"file_path": str(src)})
         if src.is_file():
-            return _request(
-                "POST",
-                "/social-ops/media",
-                params={"filename": src.name},
-                content=src.read_bytes(),
-                headers={"Content-Type": "application/octet-stream"},
-            )
+            if is_local_daemon and not token.startswith("msk_"):
+                try:
+                    return _request("POST", "/social-ops/media", json={"file_path": str(src)})
+                except ToolError as exc:
+                    if "[SCOPE_DENIED]" not in str(exc):
+                        raise
+            return _upload_local_media_stream(src)
         # Fallback: path may exist on the Moltskin host machine directly
         return _request("POST", "/social-ops/media", json={"file_path": clean_path})
     if data_base64:
@@ -2199,12 +2247,14 @@ def schedule_social_post(
     jitter_minutes: int = 12,
     slice_duration_min: int = 10,
     swap_out_after: bool = True,
+    publish_mode: str = "auto",
     run_now: bool = False,
 ) -> dict[str, Any]:
     """Push a finished video/image post + caption/hashtags from Claude Code or Codex into Moltskin's Social Calendar (`#/social-calendar`).
 
     - Pass `media_paths=["/abs/path/to/video.mp4"]` (automatically staged into Moltskin's media vault) and/or `media_urls`.
     - `scheduled_at`: ISO local time `YYYY-MM-DDTHH:MM` (defaults to current time if omitted).
+    - `publish_mode`: `"auto"` (click publish automatically) or `"draft"` (upload media & type caption, save as draft for human review).
     - Set `run_now=True` to immediately launch the profile in a time-slice, open the platform's creator upload page,
       inject the video/images into `<input type='file'>`, and human-type `content_body`.
     """
@@ -2230,12 +2280,65 @@ def schedule_social_post(
             "jitter_minutes": jitter_minutes,
             "slice_duration_min": slice_duration_min,
             "swap_out_after": swap_out_after,
+            "publish_mode": "draft" if str(publish_mode or "auto").strip().lower() == "draft" else "auto",
         },
     )
     if run_now:
         exec_res = _request("POST", f"/social-ops/calendar/{created['id']}/run", json={})
         return {"task": created, "execution": exec_res}
     return created
+
+
+@mcp.tool()
+def fanout_social_post(
+    title: str,
+    profile_ids: list[str],
+    content_body: str = "",
+    media_paths: list[str] | None = None,
+    media_urls: list[str] | None = None,
+    platform: str = "",
+    scheduled_at: str = "",
+    target_url: str = "",
+    stagger_minutes: int = 15,
+    jitter_minutes: int = 12,
+    auto_match_platform: bool = True,
+    slice_duration_min: int = 10,
+    swap_out_after: bool = True,
+    publish_mode: str = "auto",
+) -> dict[str, Any]:
+    """Fan out one finished video/image post across multiple social matrix windows (up to 30) with automatic staggered timing.
+
+    - Pass `media_urls` (e.g. `staged_media.url` from `download_click(..., stage_to_media_vault=True)`) and/or `media_paths`.
+    - `auto_match_platform=True` automatically adapts each task to each window's bound social platform (12 supported platforms).
+    - `publish_mode`: `"auto"` (publish automatically) or `"draft"` (stage media & caption as drafts for human sign-off).
+    """
+    staged_urls: list[str] = list(media_urls or [])
+    for fp in media_paths or []:
+        if str(fp or "").strip():
+            asset = _stage_local_or_remote_media(file_path=str(fp).strip())
+            if asset["url"] not in staged_urls:
+                staged_urls.append(asset["url"])
+    return _request(
+        "POST",
+        "/social-ops/calendar/fanout",
+        json={
+            "domain": "social",
+            "task_type": "post",
+            "title": title,
+            "content_body": content_body,
+            "media_urls": staged_urls,
+            "profile_ids": [str(p).strip() for p in (profile_ids or []) if str(p or "").strip()],
+            "platform": platform,
+            "scheduled_at": scheduled_at,
+            "target_url": target_url,
+            "stagger_minutes": stagger_minutes,
+            "jitter_minutes": jitter_minutes,
+            "auto_match_platform": auto_match_platform,
+            "slice_duration_min": slice_duration_min,
+            "swap_out_after": swap_out_after,
+            "publish_mode": "draft" if str(publish_mode or "auto").strip().lower() == "draft" else "auto",
+        },
+    )
 
 
 @mcp.tool()
@@ -2247,10 +2350,11 @@ def batch_schedule_social_posts(
     interval_minutes: int = 720,
     jitter_minutes: int = 12,
     swap_out_after: bool = True,
+    publish_mode: str = "auto",
 ) -> dict[str, Any]:
     """Batch-push multiple generated videos/images + captions into the Social Calendar with automatic staggered intervals.
 
-    Each element in `items` supports `{title, content_body, media_paths: [...], media_urls: [...], scheduled_at?, profile_id?, platform?}`.
+    Each element in `items` supports `{title, content_body, media_paths: [...], media_urls: [...], scheduled_at?, profile_id?, platform?, publish_mode?}`.
     """
     normalized_items: list[dict[str, Any]] = []
     for raw in items:
@@ -2274,6 +2378,7 @@ def batch_schedule_social_posts(
             "interval_minutes": interval_minutes,
             "jitter_minutes": jitter_minutes,
             "swap_out_after": swap_out_after,
+            "publish_mode": "draft" if str(publish_mode or "auto").strip().lower() == "draft" else "auto",
         },
     )
 

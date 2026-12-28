@@ -20,6 +20,7 @@ READ_ONLY_TOOLS = frozenset(
         "create_profile",
         "list_calendar_posts",
         "check_proxy_purity",
+        "ai_accounts_list",
         "ai_web_dashboard",
         "ai_web_check_window",
         "ecommerce_dashboard",

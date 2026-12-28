@@ -23,10 +23,16 @@ def _enforce_auth(
     account_id: str | None = None,
     require_cookies_scope: bool = False,
     require_unscoped: bool = False,
-) -> frozenset[str] | None:
-    """Enforce per-profile ACL and explicit ``cookies`` scope across plugin routes."""
+) -> tuple[frozenset[str] | None, frozenset[str]]:
+    """Enforce per-profile ACL, external-AI profile locks, and explicit ``cookies`` scope across plugin routes."""
     auth = getattr(request.state, "auth", None)
+    agent_hdr = request.headers.get("x-moltskin-agent", "").strip()
     allowed = security.allowed_profile_ids_for_auth(auth)
+    excluded = (
+        security.blocked_ai_profile_ids()
+        if security.is_external_ai_caller(auth, agent_hdr)
+        else frozenset()
+    )
 
     if require_cookies_scope and auth is not None:
         if "cookies" not in auth.scopes and "admin" not in auth.scopes:
@@ -41,33 +47,58 @@ def _enforce_auth(
             detail={"code": "PROFILE_ACL_DENIED", "message": "当前受限环境白名单 token 不允许执行此全局操作"},
         )
 
-    if profile_id is not None and allowed is not None and profile_id not in allowed:
-        raise HTTPException(
-            403,
-            detail={"code": "PROFILE_ACL_DENIED", "message": f"当前 token 无权访问环境 {profile_id}"},
-        )
-
-    if account_id is not None and allowed is not None:
-        bound_pid = store.get_account_profile_id(account_id)
-        if bound_pid is not None and bound_pid not in allowed:
+    if profile_id is not None:
+        if allowed is not None and profile_id not in allowed:
             raise HTTPException(
                 403,
-                detail={"code": "PROFILE_ACL_DENIED", "message": f"当前 token 无权访问环境 {bound_pid}"},
+                detail={"code": "PROFILE_ACL_DENIED", "message": f"当前 token 无权访问环境 {profile_id}"},
+            )
+        if excluded and profile_id in excluded:
+            raise HTTPException(
+                403,
+                detail={
+                    "code": "AI_PROFILE_PROTECTED",
+                    "message": f"窗口 {profile_id} 已开启「禁止外部 AI 操控」保护锁，已拦截外部 AI 访问",
+                },
             )
 
-    return allowed
+    if account_id is not None and (allowed is not None or excluded):
+        bound_pid = store.get_account_profile_id(account_id)
+        if bound_pid is not None:
+            if allowed is not None and bound_pid not in allowed:
+                raise HTTPException(
+                    403,
+                    detail={"code": "PROFILE_ACL_DENIED", "message": f"当前 token 无权访问环境 {bound_pid}"},
+                )
+            if excluded and bound_pid in excluded:
+                raise HTTPException(
+                    403,
+                    detail={
+                        "code": "AI_PROFILE_PROTECTED",
+                        "message": f"窗口 {bound_pid} 已开启「禁止外部 AI 操控」保护锁，已拦截外部 AI 访问",
+                    },
+                )
+
+    return allowed, excluded
 
 
 @router.get("/state")
 def api_get_state(request: Request, provider_id: str = "all", q: str = ""):
-    allowed = _enforce_auth(request)
-    return {"data": store.list_workspace_state(provider_id=provider_id, query=q, allowed_profile_ids=allowed)}
+    allowed, excluded = _enforce_auth(request)
+    return {
+        "data": store.list_workspace_state(
+            provider_id=provider_id,
+            query=q,
+            allowed_profile_ids=allowed,
+            excluded_profile_ids=excluded,
+        )
+    }
 
 
 @router.get("/overview")
 def api_get_overview(request: Request):
-    allowed = _enforce_auth(request)
-    return {"data": store.get_overview(allowed_profile_ids=allowed)}
+    allowed, excluded = _enforce_auth(request)
+    return {"data": store.get_overview(allowed_profile_ids=allowed, excluded_profile_ids=excluded)}
 
 
 @router.post("/accounts", status_code=201)
@@ -89,8 +120,8 @@ def api_create_account(payload: dict[str, Any], request: Request):
 
 @router.post("/accounts/discover")
 def api_discover_accounts(request: Request):
-    allowed = _enforce_auth(request)
-    return {"data": store.discover_existing_profiles(allowed_profile_ids=allowed)}
+    allowed, excluded = _enforce_auth(request)
+    return {"data": store.discover_existing_profiles(allowed_profile_ids=allowed, excluded_profile_ids=excluded)}
 
 
 @router.patch("/accounts/{account_id}")
@@ -128,16 +159,23 @@ def api_refresh_account(account_id: str, request: Request, payload: dict[str, An
 
 @router.post("/refresh-all")
 def api_refresh_all(request: Request, payload: dict[str, Any] | None = None):
-    allowed = _enforce_auth(request)
+    allowed, excluded = _enforce_auth(request)
     body = payload or {}
     provider_id = str(body.get("provider_id") or "all")
     allow_net = bool(body.get("allow_network", True))
-    return {"data": store.refresh_all_quotas(provider_id=provider_id, allow_network=allow_net, allowed_profile_ids=allowed)}
+    return {
+        "data": store.refresh_all_quotas(
+            provider_id=provider_id,
+            allow_network=allow_net,
+            allowed_profile_ids=allowed,
+            excluded_profile_ids=excluded,
+        )
+    }
 
 
 @router.post("/smart-switch")
 def api_smart_switch(payload: dict[str, Any], request: Request):
-    allowed = _enforce_auth(request)
+    allowed, excluded = _enforce_auth(request)
     body = payload or {}
     provider_id = str(body.get("provider_id") or "").strip().lower()
     if not provider_id:
@@ -149,6 +187,7 @@ def api_smart_switch(payload: dict[str, Any], request: Request):
                 exclude_account_id=str(body.get("exclude_account_id") or ""),
                 open_browser=bool(body.get("open_browser", False)),
                 allowed_profile_ids=allowed,
+                excluded_profile_ids=excluded,
             )
         }
     except ValueError as exc:
@@ -157,10 +196,16 @@ def api_smart_switch(payload: dict[str, Any], request: Request):
 
 @router.post("/sort-by-quota")
 def api_sort_by_quota(request: Request, payload: dict[str, Any] | None = None):
-    allowed = _enforce_auth(request)
+    allowed, excluded = _enforce_auth(request)
     body = payload or {}
     provider_id = str(body.get("provider_id") or "all").strip().lower() or "all"
-    return {"data": store.sort_by_quota(provider_id=provider_id, allowed_profile_ids=allowed)}
+    return {
+        "data": store.sort_by_quota(
+            provider_id=provider_id,
+            allowed_profile_ids=allowed,
+            excluded_profile_ids=excluded,
+        )
+    }
 
 
 @router.post("/accounts/{account_id}/pin")
@@ -184,7 +229,7 @@ def api_cooldown_account(account_id: str, request: Request, payload: dict[str, A
 
 @router.post("/accounts/{account_id}/activate")
 def api_activate_embed_session(account_id: str, request: Request):
-    allowed = _enforce_auth(request, account_id=account_id)
+    allowed, _ = _enforce_auth(request, account_id=account_id)
     try:
         return {"data": store.activate_embed_session(account_id, allowed_profile_ids=allowed)}
     except KeyError as exc:
@@ -197,7 +242,7 @@ def api_activate_embed_session(account_id: str, request: Request):
 
 @router.post("/accounts/{account_id}/dock")
 async def api_dock_account_window(account_id: str, request: Request, payload: dict[str, Any] | None = None):
-    allowed = _enforce_auth(request, account_id=account_id)
+    allowed, _ = _enforce_auth(request, account_id=account_id)
     body = payload or {}
     bounds = body.get("bounds")
     force_bounds = bool(body.get("force_bounds", False))
@@ -245,9 +290,15 @@ def api_dock_panel_bounds(request: Request, payload: dict[str, Any] | None = Non
 
 @router.post("/warm-pool/release")
 def api_release_warm_pool(request: Request, payload: dict[str, Any] | None = None):
-    allowed = _enforce_auth(request)
+    allowed, excluded = _enforce_auth(request)
     keep_id = str((payload or {}).get("keep_account_id") or "").strip()
-    return {"data": store.release_warm_pool(keep_account_id=keep_id, allowed_profile_ids=allowed)}
+    return {
+        "data": store.release_warm_pool(
+            keep_account_id=keep_id,
+            allowed_profile_ids=allowed,
+            excluded_profile_ids=excluded,
+        )
+    }
 
 
 @router.post("/accounts/{account_id}/clear-session")

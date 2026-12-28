@@ -436,10 +436,23 @@ def dock_account_window(
     }
 
 
+def _profile_permitted(
+    profile_id: str,
+    allowed_profile_ids: frozenset[str] | None = None,
+    excluded_profile_ids: frozenset[str] | None = None,
+) -> bool:
+    if allowed_profile_ids is not None and profile_id not in allowed_profile_ids:
+        return False
+    if excluded_profile_ids and profile_id in excluded_profile_ids:
+        return False
+    return True
+
+
 def release_warm_pool(
     *,
     keep_account_id: str = "",
     allowed_profile_ids: frozenset[str] | None = None,
+    excluded_profile_ids: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     """Gracefully stop running background sessions belonging to AI Hub accounts."""
     with db.session() as conn:
@@ -452,7 +465,7 @@ def release_warm_pool(
         pid = str(r["profile_id"])
         if keep_account_id and aid == keep_account_id:
             continue
-        if allowed_profile_ids is not None and pid not in allowed_profile_ids:
+        if not _profile_permitted(pid, allowed_profile_ids, excluded_profile_ids):
             continue
         if str(r["profile_status"] or "") != "running":
             continue
@@ -876,6 +889,7 @@ def list_workspace_state(
     query: str = "",
     *,
     allowed_profile_ids: frozenset[str] | None = None,
+    excluded_profile_ids: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     now = time.time()
     with db.session() as conn:
@@ -884,8 +898,12 @@ def list_workspace_state(
         prov_map = {p.id: p for p in provs}
         all_rows = _fetch_account_rows(conn, provider_id="all")
 
-    if allowed_profile_ids is not None:
-        all_rows = [r for r in all_rows if str(r["profile_id"]) in allowed_profile_ids]
+    if allowed_profile_ids is not None or excluded_profile_ids:
+        all_rows = [
+            r
+            for r in all_rows
+            if _profile_permitted(str(r["profile_id"]), allowed_profile_ids, excluded_profile_ids)
+        ]
 
     all_accounts = [_serialize_account_row(r, prov_map, now_ts=now) for r in all_rows]
     counts: dict[str, int] = {p.id: 0 for p in provs}
@@ -935,8 +953,17 @@ def list_workspace_state(
     }
 
 
-def get_overview(*, allowed_profile_ids: frozenset[str] | None = None) -> dict[str, Any]:
-    state = list_workspace_state(provider_id="all", query="", allowed_profile_ids=allowed_profile_ids)
+def get_overview(
+    *,
+    allowed_profile_ids: frozenset[str] | None = None,
+    excluded_profile_ids: frozenset[str] | None = None,
+) -> dict[str, Any]:
+    state = list_workspace_state(
+        provider_id="all",
+        query="",
+        allowed_profile_ids=allowed_profile_ids,
+        excluded_profile_ids=excluded_profile_ids,
+    )
     by_provider: list[dict[str, Any]] = []
     for prov in state["providers"]:
         accs = [a for a in state["accounts"] if a["provider_id"] == prov["id"]]
@@ -1178,7 +1205,11 @@ def create_account(payload: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def discover_existing_profiles(*, allowed_profile_ids: frozenset[str] | None = None) -> dict[str, Any]:
+def discover_existing_profiles(
+    *,
+    allowed_profile_ids: frozenset[str] | None = None,
+    excluded_profile_ids: frozenset[str] | None = None,
+) -> dict[str, Any]:
     """Scan existing Moltskin profiles tagged with AI platforms/URLs and link unlinked ones."""
     ts = db.now()
     linked: list[dict[str, Any]] = []
@@ -1193,7 +1224,7 @@ def discover_existing_profiles(*, allowed_profile_ids: frozenset[str] | None = N
         profiles = conn.execute("SELECT * FROM profiles ORDER BY sort_order ASC, created_at ASC").fetchall()
         for prof in profiles:
             pid = str(prof["id"])
-            if allowed_profile_ids is not None and pid not in allowed_profile_ids:
+            if not _profile_permitted(pid, allowed_profile_ids, excluded_profile_ids):
                 continue
             urls: list[str] = []
             try:
@@ -1548,11 +1579,16 @@ def refresh_all_quotas(
     *,
     allow_network: bool = True,
     allowed_profile_ids: frozenset[str] | None = None,
+    excluded_profile_ids: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     with db.session() as conn:
         rows = _fetch_account_rows(conn, provider_id=provider_id)
-    if allowed_profile_ids is not None:
-        rows = [r for r in rows if str(r["profile_id"]) in allowed_profile_ids]
+    if allowed_profile_ids is not None or excluded_profile_ids:
+        rows = [
+            r
+            for r in rows
+            if _profile_permitted(str(r["profile_id"]), allowed_profile_ids, excluded_profile_ids)
+        ]
     ids = [str(r["id"]) for r in rows]
     if not ids:
         return {"refreshed": 0, "failed": 0, "accounts": []}
@@ -1581,6 +1617,7 @@ def smart_switch(
     exclude_account_id: str = "",
     open_browser: bool = False,
     allowed_profile_ids: frozenset[str] | None = None,
+    excluded_profile_ids: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     """Select the highest-remaining-quota healthy account for ``provider_id``."""
     if not provider_id or provider_id == "all":
@@ -1592,8 +1629,12 @@ def smart_switch(
         prov_map = {p.id: p for p in provs}
         rows = _fetch_account_rows(conn, provider_id=provider_id)
 
-    if allowed_profile_ids is not None:
-        rows = [r for r in rows if str(r["profile_id"]) in allowed_profile_ids]
+    if allowed_profile_ids is not None or excluded_profile_ids:
+        rows = [
+            r
+            for r in rows
+            if _profile_permitted(str(r["profile_id"]), allowed_profile_ids, excluded_profile_ids)
+        ]
 
     accounts = [_serialize_account_row(r, prov_map, now_ts=now) for r in rows]
     if not accounts:
@@ -1640,6 +1681,7 @@ def sort_by_quota(
     provider_id: str = "all",
     *,
     allowed_profile_ids: frozenset[str] | None = None,
+    excluded_profile_ids: frozenset[str] | None = None,
 ) -> dict[str, Any]:
     """Sort accounts by remaining quota & availability descending and persist ``sort_order``."""
     now = time.time()
@@ -1649,8 +1691,12 @@ def sort_by_quota(
         provs = provider_catalog.list_all_providers(conn)
         prov_map = {p.id: p for p in provs}
         rows = _fetch_account_rows(conn, provider_id=provider_id)
-        if allowed_profile_ids is not None:
-            rows = [r for r in rows if str(r["profile_id"]) in allowed_profile_ids]
+        if allowed_profile_ids is not None or excluded_profile_ids:
+            rows = [
+                r
+                for r in rows
+                if _profile_permitted(str(r["profile_id"]), allowed_profile_ids, excluded_profile_ids)
+            ]
         accounts = [_serialize_account_row(r, prov_map, now_ts=now) for r in rows]
 
         by_prov: dict[str, list[dict[str, Any]]] = {}

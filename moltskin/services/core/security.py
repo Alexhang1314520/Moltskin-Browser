@@ -631,8 +631,7 @@ def required_scope_for_request(method: str, path: str) -> str:
     if (
         "/cookies" in path
         or "/sync-from/" in path
-        or path.endswith("/state")
-        or "/state/" in path
+        or (path.startswith("/api/v1/profiles/") and (path.endswith("/state") or "/state/" in path))
         or path.endswith("/clear-session")
     ):
         return "cookies"

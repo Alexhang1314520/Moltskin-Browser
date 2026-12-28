@@ -160,6 +160,7 @@ class MoltskinClient:
     ):
         resolved_url, resolved_token = _resolve_default_connection(base_url, token)
         self.base_url = resolved_url
+        self._is_scoped_token = str(resolved_token or "").startswith("msk_")
         headers = {"Authorization": f"Bearer {resolved_token}"}
         caller = detect_caller_agent(agent_source)
         if caller:
@@ -1107,7 +1108,7 @@ class MoltskinClient:
         profile_id: str,
         selector: str | None = None,
         *,
-        download_dir: str,
+        download_dir: str = "",
         x: float | None = None,
         y: float | None = None,
         target_id: str = "",
@@ -1115,7 +1116,9 @@ class MoltskinClient:
         input_mode: str | None = None,
         speed: float = 1.0,
         timeout: float = 30.0,
+        stage_to_media_vault: bool = False,
     ) -> dict[str, Any]:
+        eff_timeout = float(timeout or 30.0)
         payload = self._apply_input_mode(
             {
                 "selector": selector,
@@ -1124,12 +1127,16 @@ class MoltskinClient:
                 "y": y,
                 "target_id": target_id,
                 "speed": speed,
-                "timeout": timeout,
+                "timeout": eff_timeout,
+                "stage_to_media_vault": bool(stage_to_media_vault),
             },
             humanize=humanize,
             input_mode=input_mode,
         )
-        return self._request("POST", f"/profiles/{profile_id}/pages/download", json=payload)
+        req_kwargs: dict[str, Any] = {"json": payload}
+        if eff_timeout > 150.0:
+            req_kwargs["timeout"] = max(180.0, eff_timeout + 30.0)
+        return self._request("POST", f"/profiles/{profile_id}/pages/download", **req_kwargs)
 
     def raw_cdp(
         self,
@@ -1387,20 +1394,106 @@ class MoltskinClient:
             json={"files": files, "selector": selector, "target_id": target_id},
         )
 
-    def stage_social_media(self, file_path: str) -> dict[str, Any]:
-        raw = str(file_path or "").strip()
-        p = Path(raw).expanduser().resolve()
-        if ("127.0.0.1" in self.base_url or "localhost" in self.base_url) and p.is_file():
-            return self._request("POST", "/social-ops/media", json={"file_path": str(p)})
-        if p.is_file():
+    def _upload_local_media_stream(self, path: Path) -> dict[str, Any]:
+        size = path.stat().st_size
+        headers = {
+            "Content-Type": "application/octet-stream",
+            "Content-Length": str(size),
+        }
+        if size <= 16 * 1024 * 1024:
             return self._request(
                 "POST",
                 "/social-ops/media",
-                params={"filename": p.name},
-                content=p.read_bytes(),
-                headers={"Content-Type": "application/octet-stream"},
+                params={"filename": path.name},
+                content=path.read_bytes(),
+                headers=headers,
             )
+
+        def _chunks():
+            with path.open("rb") as fh:
+                while True:
+                    chunk = fh.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    yield chunk
+
+        return self._request(
+            "POST",
+            "/social-ops/media",
+            params={"filename": path.name},
+            content=_chunks(),
+            headers=headers,
+            timeout=max(180.0, 60.0 + size / (1024 * 1024)),
+        )
+
+    def stage_social_media(self, file_path: str) -> dict[str, Any]:
+        raw = str(file_path or "").strip()
+        p = Path(raw).expanduser().resolve()
+        is_local = "127.0.0.1" in self.base_url or "localhost" in self.base_url
+        is_scoped = bool(getattr(self, "_is_scoped_token", False))
+        if p.is_file():
+            if is_local and not is_scoped:
+                try:
+                    return self._request("POST", "/social-ops/media", json={"file_path": str(p)})
+                except MoltskinError as exc:
+                    if exc.code != "SCOPE_DENIED":
+                        raise
+            return self._upload_local_media_stream(p)
         return self._request("POST", "/social-ops/media", json={"file_path": raw})
+
+    # AI Account Hub (ai_accounts plugin) -------------------------------------
+
+    def ai_accounts_list(self, provider_id: str = "all", query: str = "") -> dict[str, Any]:
+        return self._request(
+            "GET",
+            "/ext/ai-accounts/state",
+            params={"provider_id": (provider_id or "all").strip().lower(), "q": query or ""},
+        )
+
+    def ai_accounts_refresh_quotas(
+        self,
+        provider_id: str = "all",
+        *,
+        account_id: str = "",
+        allow_network: bool = True,
+    ) -> dict[str, Any]:
+        aid = str(account_id or "").strip()
+        if aid:
+            return self._request(
+                "POST",
+                f"/ext/ai-accounts/accounts/{aid}/refresh",
+                json={"allow_network": bool(allow_network)},
+            )
+        return self._request(
+            "POST",
+            "/ext/ai-accounts/refresh-all",
+            json={"provider_id": (provider_id or "all").strip().lower(), "allow_network": bool(allow_network)},
+        )
+
+    def ai_accounts_smart_switch(
+        self,
+        provider_id: str,
+        *,
+        exclude_account_id: str = "",
+        open_browser: bool = True,
+    ) -> dict[str, Any]:
+        return self._request(
+            "POST",
+            "/ext/ai-accounts/smart-switch",
+            json={
+                "provider_id": str(provider_id or "").strip().lower(),
+                "exclude_account_id": str(exclude_account_id or "").strip(),
+                "open_browser": bool(open_browser),
+            },
+        )
+
+    def ai_accounts_cooldown(self, account_id: str, minutes: int = 15) -> dict[str, Any]:
+        aid = str(account_id or "").strip()
+        return self._request(
+            "POST",
+            f"/ext/ai-accounts/accounts/{aid}/cooldown",
+            json={"minutes": int(minutes)},
+        )
 
     def schedule_social_post(
         self,

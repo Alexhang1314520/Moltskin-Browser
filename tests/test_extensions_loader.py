@@ -262,6 +262,10 @@ def test_all_five_builtin_plugins_mount_toggle_mcp_scheduler_and_media_boundary(
 
         active_agent_tools = {t["function"]["name"] for t in agent_tools_schema.get_active_agent_tools()}
         assert {
+            "ai_accounts_list",
+            "ai_accounts_refresh_quotas",
+            "ai_accounts_smart_switch",
+            "ai_accounts_cooldown",
             "ai_web_dashboard",
             "ai_web_check_window",
             "ecommerce_dashboard",
@@ -271,6 +275,7 @@ def test_all_five_builtin_plugins_mount_toggle_mcp_scheduler_and_media_boundary(
             "social_list_warmup_plans",
         }.issubset(active_agent_tools)
 
+        assert "data" in agent_tools.execute_agent_tool("ai_accounts_list", {})
         assert "data" in agent_tools.execute_agent_tool("ai_web_dashboard", {})
         assert "data" in agent_tools.execute_agent_tool("scraper_dashboard", {})
         assert "data" in agent_tools.execute_agent_tool("social_list_warmup_plans", {})
@@ -292,8 +297,12 @@ def test_all_five_builtin_plugins_mount_toggle_mcp_scheduler_and_media_boundary(
             request_fn=lambda m, p, **kw: calls.append((m, p)) or {"ok": True},
             query_remote=False,
         )
-        assert {"ai_web", "ecommerce", "scraper", "social"}.issubset(set(added))
+        assert {"ai_accounts", "ai_web", "ecommerce", "scraper", "social"}.issubset(set(added))
         assert {
+            "ai_accounts_list",
+            "ai_accounts_refresh_quotas",
+            "ai_accounts_smart_switch",
+            "ai_accounts_cooldown",
             "ai_web_dashboard",
             "ai_web_check_window",
             "scraper_dashboard",
@@ -302,6 +311,8 @@ def test_all_five_builtin_plugins_mount_toggle_mcp_scheduler_and_media_boundary(
             "social_analytics_summary",
             "social_list_warmup_plans",
         }.issubset(fake_mcp.tools)
+        fake_mcp.tools["ai_accounts_list"]("muse", "")
+        assert calls[-1] == ("GET", "/ext/ai-accounts/state")
         fake_mcp.tools["ai_web_dashboard"]("claude", "all")
         assert calls[-1] == ("GET", "/ai-web")
         fake_mcp.tools["scraper_site_cli_directory"]()
@@ -378,6 +389,7 @@ def test_all_five_builtin_plugins_mount_toggle_mcp_scheduler_and_media_boundary(
             r.raise_for_status()
             return r.json().get("data")
 
+        client.patch("/api/v1/plugins/ai_accounts", json={"enabled": False}).raise_for_status()
         client.patch("/api/v1/plugins/ecommerce", json={"enabled": False}).raise_for_status()
         client.patch("/api/v1/plugins/social", json={"enabled": False}).raise_for_status()
         client.patch("/api/v1/plugins/ai_web", json={"enabled": False}).raise_for_status()
@@ -389,6 +401,7 @@ def test_all_five_builtin_plugins_mount_toggle_mcp_scheduler_and_media_boundary(
         )
         assert added_remote == ["scraper"]
         assert "scraper_dashboard" in remote_mcp.tools
+        assert "ai_accounts_list" not in remote_mcp.tools
         assert "ecommerce_dashboard" not in remote_mcp.tools
         assert "social_analytics_summary" not in remote_mcp.tools
         assert "ai_web_dashboard" not in remote_mcp.tools

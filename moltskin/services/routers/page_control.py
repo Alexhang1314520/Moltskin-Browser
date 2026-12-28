@@ -535,9 +535,17 @@ async def set_profile_download_dir(profile_id: str, request: Request, payload: d
 
 @router.post("/api/v1/profiles/{profile_id}/pages/download")
 async def download_from_profile_page(profile_id: str, request: Request, payload: dict[str, Any]):
-    dl_dir = str(payload.get("download_dir") or "").strip()
-    if not dl_dir:
-        raise HTTPException(422, detail={"code": "MISSING_DOWNLOAD_DIR", "message": "download_dir 不能为空"})
+    raw_dl_dir = str(payload.get("download_dir") or "").strip()
+    stage_to_media_vault = bool(payload.get("stage_to_media_vault", False))
+    if not raw_dl_dir:
+        if stage_to_media_vault:
+            from ..core import config
+
+            dl_dir = str((config.DATA_DIR / "downloads").resolve())
+        else:
+            raise HTTPException(422, detail={"code": "MISSING_DOWNLOAD_DIR", "message": "download_dir 不能为空"})
+    else:
+        dl_dir = raw_dl_dir
     _enforce_download_dir_policy(request, dl_dir)
     directory = _running_chromium_dir(profile_id)
     selector = payload.get("selector")
@@ -545,20 +553,32 @@ async def download_from_profile_page(profile_id: str, request: Request, payload:
     y = payload.get("y")
     try:
         async with _download_slot(profile_id, dl_dir):
-            return {
-                "data": await cdp_async.dispatch(
-                    "download_click",
-                    directory,
-                    str(selector) if selector is not None else None,
-                    download_dir=dl_dir,
-                    x=float(x) if x is not None else None,
-                    y=float(y) if y is not None else None,
-                    target_id=str(payload.get("target_id") or ""),
-                    humanize_input=_payload_input_mode(payload),
-                    speed=float(payload.get("speed") or 1.0),
-                    timeout=float(payload.get("timeout") or 30.0),
-                )
-            }
+            result = await cdp_async.dispatch(
+                "download_click",
+                directory,
+                str(selector) if selector is not None else None,
+                download_dir=dl_dir,
+                x=float(x) if x is not None else None,
+                y=float(y) if y is not None else None,
+                target_id=str(payload.get("target_id") or ""),
+                humanize_input=_payload_input_mode(payload),
+                speed=float(payload.get("speed") or 1.0),
+                timeout=float(payload.get("timeout") or 30.0),
+            )
+            if stage_to_media_vault and isinstance(result, dict):
+                raw_path = str(result.get("path") or "").strip()
+                if raw_path:
+                    resolved_dl_dir = Path(dl_dir).expanduser().resolve()
+                    try:
+                        downloaded_file = Path(raw_path).expanduser().resolve()
+                        if not _path_within_roots(downloaded_file, [resolved_dl_dir]):
+                            raise ValueError("下载文件路径超出受控下载目录，已拒绝自动入素材库")
+                        staged = await asyncio.to_thread(social_ops.ingest_local_media_file, str(downloaded_file))
+                        result["staged_media"] = staged
+                    except ValueError as exc:
+                        result["staged_media"] = None
+                        result["stage_error"] = str(exc)
+            return {"data": result}
     except cdp.CDPError as exc:
         _raise_cdp_error(exc)
 

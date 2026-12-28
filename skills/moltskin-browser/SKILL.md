@@ -130,9 +130,20 @@ EOF
 ```bash
 # Install Skills + least-privilege MCP config (`--toolset safe --auto-start` + scoped `msk_` token)
 moltskin-browser install-skills --with-mcp
-# Or run MCP server directly (`safe` least-privilege / `core` dev / `full`)
+# Or run MCP server directly (`safe` least-privilege / `core` dev / `full` + plugin workbenches)
 moltskin mcp --toolset safe --auto-start
+moltskin mcp --toolset full --auto-start   # unlocks AI Account Pool (Muse/ChatGPT/Claude) + Social Calendar MCP tools
 ```
+
+### AI Account Pool (Muse Video) → Social Matrix Fanout (MCP `--toolset full`)
+
+When running `moltskin-mcp --toolset full` with `ai_accounts` and `social` plugins enabled, chain quota-aware video generation and staggered multi-platform publishing end-to-end (works with both master and scoped `msk_` tokens):
+
+1. **Refresh & pick best account**: `ai_accounts_refresh_quotas(provider_id="muse")` → `ai_accounts_smart_switch(provider_id="muse", open_browser=True)` returns `account.profile_id` and `account.entry_url`.
+2. **Generate video**: Use `open_or_reuse_tab`, `snapshot_page`, `upload_file_to_page` (reference image via `/api/v1/social-ops/media/...`), `run_browser_steps`, and `wait_for_page` on `account.profile_id`.
+3. **Auto-rotate on quota/rate-limit**: Call `ai_accounts_cooldown(account_id, minutes=30)` and then `ai_accounts_smart_switch(provider_id="muse", exclude_account_id=account_id, open_browser=True)`.
+4. **Download & stage in one step**: Call `download_click(selector="@N", profile_id=..., timeout=180, stage_to_media_vault=True)` — saves into managed `DATA_DIR/downloads` and immediately returns `staged_media.url` (`/api/v1/social-ops/media/med_...`) with zero `403` path friction.
+5. **Fan out to social matrix**: Call `fanout_social_post(title=..., profile_ids=[...], content_body=..., media_urls=[staged_media.url], stagger_minutes=15, publish_mode="draft")` (or `"auto"` for automatic publishing; also supports `schedule_social_post` / `batch_schedule_social_posts` with `publish_mode="draft"|"auto"`).
 
 ## Social Ops, Autofill/2FA, Warm-up & Multi-Window Sync
 
