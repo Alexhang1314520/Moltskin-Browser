@@ -14,12 +14,14 @@ Layer B — Zero-``Runtime.enable`` CDP isolated-world fallback:
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 import json
 import math
 import re
+import threading
 import time
 from typing import Any
 from urllib.parse import urljoin, urlparse
@@ -1017,7 +1019,7 @@ def _probe_claude_http(client: httpx.Client, cookie_header: str, res: ProbeResul
     return True
 
 
-_MUSE_DEFAULT_SUB_ACTION_ID = "40b8543b16fd341fb0eabb78dda06647b09e0e8472"
+_MUSE_DEFAULT_SUB_ACTION_ID = "40c985ea28ddf1a46e03882544f090568fddef8571"
 _MUSE_SUB_ACTION_CACHE: dict[str, str] = {"id": _MUSE_DEFAULT_SUB_ACTION_ID}
 
 
@@ -1036,6 +1038,7 @@ def _muse_base_headers(cookie_header: str, *, referer: str = "https://muse.ai/")
 def _discover_muse_sub_action_id(client: httpx.Client, cookie_header: str) -> str | None:
     headers = _muse_base_headers(cookie_header, referer="https://muse.ai/subscriptions")
     script_paths: list[str] = []
+    seen_paths: set[str] = set()
     for page_path in ("/subscriptions", "/"):
         try:
             page_resp = _safe_request(client, "GET", f"https://muse.ai{page_path}", headers=headers)
@@ -1045,22 +1048,46 @@ def _discover_muse_sub_action_id(client: httpx.Client, cookie_header: str) -> st
             continue
         for m in re.finditer(r'(/_next/static/[^"\'\s]+\.js)', page_resp.text or ""):
             p = m.group(1)
-            if p not in script_paths:
+            if p not in seen_paths:
+                seen_paths.add(p)
                 script_paths.append(p)
-            if len(script_paths) >= 80:
+            if len(script_paths) >= 300:
                 break
-        if script_paths:
+        if len(script_paths) >= 300:
             break
 
-    for path in script_paths:
+    if not script_paths:
+        return None
+
+    # Prioritize immutable chunk bundles where Next.js Server Action references live
+    script_paths.sort(key=lambda p: (0 if "/chunks/" in p else 1))
+    stop = threading.Event()
+    deadline = time.monotonic() + 18.0
+
+    def _scan(path: str) -> str | None:
+        if stop.is_set() or time.monotonic() >= deadline:
+            return None
         try:
             sr = _safe_request(client, "GET", f"https://muse.ai{path}", headers=headers)
             if sr.is_success:
                 aid = extract_muse_sub_action_id(sr.text)
                 if aid:
+                    stop.set()
                     return aid
         except Exception:  # noqa: BLE001
-            continue
+            return None
+        return None
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futs = [pool.submit(_scan, path) for path in script_paths]
+        for fut in as_completed(futs):
+            try:
+                found = fut.result()
+            except Exception:  # noqa: BLE001
+                continue
+            if found:
+                stop.set()
+                return found
     return None
 
 

@@ -916,3 +916,33 @@ def test_dock_account_window_fast_path_lru_eviction_and_acl(plugin_client: TestC
     assert denied.status_code == 403
 
 
+def test_muse_sub_action_discovery_scans_past_80_chunks_and_root_page(monkeypatch):
+    """Regression: Muse ships 180+ Next.js chunks; discovery must inspect both /subscriptions and / beyond 80 chunks."""
+    new_hash = "40c985ea28ddf1a46e03882544f090568fddef8571"
+    sub_html = '<script src="/_next/static/chunks/sub-0.js"></script>'
+    root_chunks = "".join(f'<script src="/_next/static/immutable/chunks/c{i}.js"></script>' for i in range(120))
+    root_html = root_chunks + '<script src="/_next/static/immutable/chunks/target-sub.js"></script>'
+
+    class _FakeResp:
+        def __init__(self, text: str, status_code: int = 200) -> None:
+            self.text = text
+            self.status_code = status_code
+            self.is_success = 200 <= status_code < 300
+
+    def fake_safe_request(_client, _method, url, **_kw):
+        if url.endswith("/subscriptions"):
+            return _FakeResp(sub_html)
+        if url.endswith("muse.ai/"):
+            return _FakeResp(root_html)
+        if url.endswith("target-sub.js"):
+            return _FakeResp(
+                f'createServerReference)("{new_hash}",b.callServer,void 0,b.findSourceMapURL,"fetchSubscriptionAction")'
+            )
+        return _FakeResp("console.log('noop');")
+
+    monkeypatch.setattr(quota_probes, "_safe_request", fake_safe_request)
+    discovered = quota_probes._discover_muse_sub_action_id(None, "hatch_sess=demo")  # type: ignore[arg-type]
+    assert discovered == new_hash
+
+
+
