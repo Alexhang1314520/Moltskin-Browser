@@ -142,7 +142,7 @@ command = "/path/to/Moltskin-Browser/.venv/bin/moltskin-mcp"
 
 ## Community
 
-Issues, feature suggestions, and Pull Requests are very welcome at [GitHub Issues](https://github.com/yushui2022/Moltskin-Browser/issues). Moltskin will remain **permanently open-source with zero paid add-ons**, built and maintained together with the community.
+Issues, feature suggestions, and Pull Requests are very welcome at [GitHub Issues](https://github.com/yushui2022/Moltskin-Browser/issues) and [Discussions](https://github.com/yushui2022/Moltskin-Browser/discussions) — please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR. Moltskin will remain **permanently open-source with zero paid add-ons**, built and maintained together with the community.
 
 Join the **Moltskin Browser WeChat Groups** for technical discussion and feedback (if Group 1 reaches the 200-member QR scan cap, scan Group 2; if a QR code expires, open an Issue for a refreshed invite):
 

@@ -142,7 +142,7 @@ command = "/path/to/Moltskin-Browser/.venv/bin/moltskin-mcp"
 
 ## 社区共建
 
-欢迎通过 [GitHub Issues](https://github.com/yushui2022/Moltskin-Browser/issues) 与 Pull Request 反馈问题、提出建议或参与代码共建。本项目未来将**一直保持开源 + 无内购服务**，与社区共同建设维护。
+欢迎通过 [GitHub Issues](https://github.com/yushui2022/Moltskin-Browser/issues)、[Discussions](https://github.com/yushui2022/Moltskin-Browser/discussions) 与 Pull Request 反馈问题、提出建议或参与代码共建；提交 PR 前请先阅读 [贡献指南](CONTRIBUTING.zh-CN.md)（[English](../../CONTRIBUTING.md)）。本项目未来将**一直保持开源 + 无内购服务**，与社区共同建设维护。
 
 欢迎扫码加入 **Moltskin 浏览器微信交流群**（如一群扫码提示满 200 人，请扫右侧**社区二群**；如二维码过期，请在 [GitHub Issues](https://github.com/yushui2022/Moltskin-Browser/issues) 留言获取最新入群码）：
 
