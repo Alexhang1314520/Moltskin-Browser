@@ -2358,3 +2358,82 @@
   margin-bottom: 10px; font-size: 13px; font-weight: 600; color: var(--text);
 }
 .agent-shot-lightbox img { display: block; max-width: 100%; max-height: calc(90vh - 70px); border-radius: 8px; border: 1px solid var(--border-soft); }
+
+/* ---------------- Windows Native Frameless WCO Titlebar Integration ---------------- */
+:root[data-win-wco="1"] .side .brand,
+:root[data-win-wco="1"] .page-head,
+:root[data-win-wco="1"] .agent-head {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+:root[data-win-wco="1"] :is(.side .brand, .page-head, .agent-head) :is(
+  button, a, input, select, textarea, label, [role="button"], [tabindex],
+  .head-toolgroup, .split, .agent-icon-btn, .agent-collapse-pill, .mobile-nav-btn
+) {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+:root[data-win-wco="1"] .side .brand {
+  padding-top: 11px;
+  padding-bottom: 11px;
+  min-height: var(--wco-height, 36px);
+}
+:root[data-win-wco="1"] .page-head {
+  padding-top: max(14px, calc(var(--wco-height, 36px) * 0.36));
+  padding-bottom: 12px;
+  padding-right: calc(var(--wco-right, 138px) + 16px);
+}
+:root[data-win-wco="1"] .proxy-hero.page-head {
+  padding-top: max(14px, calc(var(--wco-height, 36px) * 0.36));
+  padding-bottom: 12px;
+  padding-right: max(0px, calc(var(--wco-right, 138px) + 16px - var(--page-gutter)));
+}
+:root[data-win-wco="1"] .ai-discover-banner {
+  margin-right: calc(var(--wco-right, 138px) + 16px);
+}
+:root[data-win-wco="1"] #errorBanner {
+  margin-right: calc(var(--wco-right, 138px) + 16px) !important;
+}
+:root[data-win-wco="1"] .agent-dock {
+  border-top: 0;
+}
+:root[data-win-wco="1"] .agent-head {
+  min-height: max(48px, var(--wco-height, 36px));
+  padding-right: calc(var(--wco-right, 138px) + 10px);
+}
+@media (min-width: 981px) {
+  :root[data-win-wco="1"] .shell:has(#agentDock.open:not(.focus)) {
+    grid-template-columns: var(--side) minmax(0, 1fr) clamp(384px, var(--agent-w), calc(100vw - var(--side) - 380px));
+  }
+  :root[data-win-wco="1"] .shell:has(#agentDock.open.wide:not(.focus)) {
+    grid-template-columns: var(--side) minmax(0, 1fr) clamp(384px, min(640px, 50vw), calc(100vw - var(--side) - 360px));
+  }
+  :root[data-win-wco="1"] .shell:has(#agentDock.open) .page-head {
+    padding-right: var(--page-gutter);
+  }
+  :root[data-win-wco="1"] .shell:has(#agentDock.open) .proxy-hero.page-head {
+    padding-right: 0;
+  }
+  :root[data-win-wco="1"] .shell:has(#agentDock.open) .ai-discover-banner {
+    margin-right: var(--page-gutter);
+  }
+  :root[data-win-wco="1"] .shell:has(#agentDock.open) #errorBanner {
+    margin-right: var(--page-gutter) !important;
+  }
+}
+:root[data-win-wco="1"][data-win-wco-side="left"] .side .brand {
+  padding-left: calc(var(--wco-left, 138px) + 10px);
+}
+:root[data-win-wco="1"][data-win-wco-side="left"] .page-head,
+:root[data-win-wco="1"][data-win-wco-side="left"] .agent-head {
+  padding-right: var(--page-gutter);
+}
+:root[data-win-wco="1"][data-win-wco-side="left"] .proxy-hero.page-head {
+  padding-right: 0;
+}
+:root[data-win-wco="1"][data-win-wco-side="left"] .ai-discover-banner {
+  margin-right: var(--page-gutter);
+}
+:root[data-win-wco="1"][data-win-wco-side="left"] #errorBanner {
+  margin-right: var(--page-gutter) !important;
+}

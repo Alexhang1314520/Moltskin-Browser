@@ -102,9 +102,20 @@
 
   const ZH_CHAR_RE = /[\u4e00-\u9fff]/;
   const REGION_ZH_RE = /^[\u4e00-\u9fff·\s]+\(([A-Z]{2})\)$/;
+  const IS_MAC_PLATFORM = typeof navigator !== "undefined" &&
+    /Mac|iPhone|iPad|iPod/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || "");
   const origText = new WeakMap();
   const origAttrs = new WeakMap();
   const ATTRS = ["placeholder", "title", "aria-label"];
+
+  function formatPlatformShortcut(text) {
+    if (IS_MAC_PLATFORM || typeof text !== "string" || !text.includes("⌘")) return text;
+    return text
+      .replace(/⌘\s*Enter\s*\/\s*Ctrl\s*\+\s*Enter/g, "Ctrl+Enter")
+      .replace(/⌘\s*\+\s*/g, "Ctrl + ")
+      .replace(/⌘([A-Za-z0-9])/g, "Ctrl $1")
+      .replace(/⌘/g, "Ctrl");
+  }
 
   let currentLang = "zh-CN";
   try {
@@ -246,6 +257,7 @@
     let entry = origText.get(node);
     // Some languages render the pagination unit as an empty text node.
     if (!cur.trim() && !(entry && cur === entry.last)) return;
+    if (currentLang === "zh-CN" && !entry && (IS_MAC_PLATFORM || !cur.includes("⌘"))) return;
     if (!entry || (cur !== entry.last && cur !== entry.base)) {
       entry = { base: cur, last: cur };
     }
@@ -263,6 +275,7 @@
         next = translateText(base, currentLang);
       }
     }
+    next = formatPlatformShortcut(next);
     entry.last = next;
     origText.set(node, entry);
     if (cur !== next) node.nodeValue = next;
@@ -271,20 +284,23 @@
   function applyAttributes(el) {
     if (isSkippedNode(el, true)) return;
     let saved = origAttrs.get(el);
-    if (!saved) {
-      saved = {};
-      origAttrs.set(el, saved);
-    }
     for (let j = 0; j < ATTRS.length; j++) {
       const attr = ATTRS[j];
       if (!el.hasAttribute(attr)) continue;
       const curVal = el.getAttribute(attr);
-      let entry = saved[attr];
+      let entry = saved && saved[attr];
+      if (currentLang === "zh-CN" && !entry && (IS_MAC_PLATFORM || !curVal || !curVal.includes("⌘"))) continue;
+      if (!saved) {
+        saved = {};
+        origAttrs.set(el, saved);
+      }
       if (!entry || (curVal !== entry.last && curVal !== entry.base)) {
         entry = { base: curVal, last: curVal };
         saved[attr] = entry;
       }
-      const nextVal = currentLang === "zh-CN" ? entry.base : translateText(entry.base, currentLang);
+      const nextVal = formatPlatformShortcut(
+        currentLang === "zh-CN" ? entry.base : translateText(entry.base, currentLang),
+      );
       entry.last = nextVal;
       if (curVal !== nextVal) {
         el.setAttribute(attr, nextVal);
@@ -306,7 +322,7 @@
   let isApplying = false;
   let observer;
   function applyMutations(records) {
-    if (isApplying || currentLang === "zh-CN") return;
+    if (isApplying || (currentLang === "zh-CN" && IS_MAC_PLATFORM)) return;
     const roots = new Set();
     const attrs = new Set();
     for (const record of records) {
@@ -420,6 +436,7 @@
     loadLang: loadLangDict,
     _registerDict: registerLangDict,
     t: (text, langOverride) => translateText(text, langOverride || currentLang),
+    formatShortcut: formatPlatformShortcut,
     apply: applyAll,
   };
 

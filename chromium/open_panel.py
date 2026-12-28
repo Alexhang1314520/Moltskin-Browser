@@ -461,6 +461,13 @@ def open_manager(port: int, data: Path) -> None:
                         args.append("--" + native.QUIT_ON_LAST_WINDOW_CLOSE_CAPABILITY)
                 except Exception:  # noqa: BLE001
                     pass
+            if sys.platform == "win32" and os.environ.get("MOLTSKIN_DISABLE_PANEL_WCO") != "1":
+                try:
+                    _, _, panel_caps = native.probe_capabilities(Path(panel_binary))
+                    if native.PANEL_WCO_CAPABILITY in panel_caps:
+                        args.append("--" + native.PANEL_WCO_CAPABILITY)
+                except Exception:  # noqa: BLE001
+                    pass
             if sys.platform.startswith("linux"):
                 args.extend(["--class=moltskin", "--password-store=basic"])
                 if Path("/sys/module/nouveau").is_dir() and not os.environ.get("MOLTSKIN_LINUX_FORCE_GPU"):

@@ -189,6 +189,20 @@ index 75904415b2..4b4e9b51f3 100644
    if (profile->IsGuestSession() ||
        // Browser process and profile manager may be null in tests.
        (g_browser_process && g_browser_process->profile_manager() &&
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+index f36f7bd328..2cc23eb966 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -1012,6 +1012,9 @@ void BrowserWebContentsDelegate::DraggableRegionsChanged(
+     content::WebContents* contents) {
+   if (app_browser_controller_) {
+     app_browser_controller_->DraggableRegionsChanged(regions, contents);
++  } else if (auto* browser_view =
++                 BrowserView::GetBrowserViewForBrowser(&*browser_)) {
++    browser_view->UpdateMoltskinDraggableRegions(regions, contents);
+   }
+ }
+ 
 diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
 index 5e507eb268..42cd611732 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
@@ -477,6 +491,330 @@ index c6e0c8202e..7fbdf4221b 100644
  // Validates a URL passed during startup or external system events
  // (Command-Line, macOS Intents, Android JNI Intents).
  //
+diff --git a/chrome/browser/ui/views/frame/browser_caption_button_container_win.cc b/chrome/browser/ui/views/frame/browser_caption_button_container_win.cc
+index 63687a8691..b2a089069e 100644
+--- a/chrome/browser/ui/views/frame/browser_caption_button_container_win.cc
++++ b/chrome/browser/ui/views/frame/browser_caption_button_container_win.cc
+@@ -142,7 +142,9 @@ void BrowserCaptionButtonContainer::OnWindowControlsOverlayEnabledChanged() {
+ 
+     // BrowserView paints to a layer, so this view must do the same to ensure
+     // that it paints on top of the BrowserView.
+-    SetPaintToLayer();
++    if (!layer()) {
++      SetPaintToLayer();
++    }
+   } else {
+     SetBackground(nullptr);
+     DestroyLayer();
+diff --git a/chrome/browser/ui/views/frame/browser_frame_view_win.cc b/chrome/browser/ui/views/frame/browser_frame_view_win.cc
+index 8bcc77c6b9..2526919cfb 100644
+--- a/chrome/browser/ui/views/frame/browser_frame_view_win.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view_win.cc
+@@ -216,7 +216,13 @@ gfx::Size BrowserFrameViewWin::GetMinimumSize() const {
+ }
+ 
+ void BrowserFrameViewWin::WindowControlsOverlayEnabledChanged() {
++  if (GetBrowserView()->IsWindowControlsOverlayEnabled()) {
++    SafeInvoke(window_icon_.get()).Then(&views::View::SetVisible, false);
++    SafeInvoke(window_title_.get()).Then(&views::View::SetVisible, false);
++  }
+   caption_button_container_->OnWindowControlsOverlayEnabledChanged();
++  caption_button_container_->SchedulePaint();
++  SchedulePaint();
+ }
+ 
+ void BrowserFrameViewWin::LayoutWebAppWindowTitle(
+@@ -607,6 +613,14 @@ bool BrowserFrameViewWin::ShouldShowWindowTitle(TitlebarType type) const {
+ }
+ 
+ SkColor BrowserFrameViewWin::GetTitlebarColor() const {
++  if (GetBrowserView()->IsMoltskinPanelWco()) {
++    if (content::WebContents* contents =
++            GetBrowserView()->GetActiveWebContents()) {
++      if (std::optional<SkColor> theme_color = contents->GetThemeColor()) {
++        return SkColorSetA(*theme_color, SK_AlphaOPAQUE);
++      }
++    }
++  }
+   return GetFrameColor(BrowserFrameActiveState::kUseCurrent);
+ }
+ 
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index bac0151e61..d9da443785 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -314,6 +314,7 @@
+ #include "media/capture/capture_switches.h"
+ #include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/common/permissions/permission_utils.h"
++#include "third_party/blink/public/mojom/page/draggable_region.mojom.h"
+ #include "ui/accessibility/ax_enums.mojom-shared.h"
+ #include "ui/accessibility/ax_node_data.h"
+ #include "ui/accessibility/platform/assistive_tech.h"
+@@ -344,6 +345,7 @@
+ #include "ui/gfx/animation/animation_runner.h"
+ #include "ui/gfx/canvas.h"
+ #include "ui/gfx/color_utils.h"
++#include "ui/gfx/draggable_region.h"
+ #include "ui/gfx/geometry/outsets.h"
+ #include "ui/gfx/geometry/point.h"
+ #include "ui/gfx/geometry/rect.h"
+@@ -2038,6 +2040,12 @@ void BrowserView::OnActiveTabChanged(content::WebContents* old_contents,
+ 
+   WebContentsObserver::Observe(new_contents);
+ 
++  if (IsMoltskinPanelWco()) {
++    moltskin_draggable_region_ = std::nullopt;
++    new_contents->SetSupportsDraggableRegions(true);
++    InvalidateLayout();
++  }
++
+   // If |contents_web_view| already has the correct WebContents, we can save
+   // some work.  This also prevents extra events from being reported by the
+   // Visibility API under Windows, as ChangeWebContents will briefly hide
+@@ -2182,6 +2190,9 @@ void BrowserView::OnTabDetached(content::WebContents* contents,
+ 
+   // This is to unsubscribe the Window Management permission subscriber.
+   window_management_subscription_.reset();
++  if (IsMoltskinPanelWco()) {
++    moltskin_draggable_region_ = std::nullopt;
++  }
+ 
+   // We need to reset the current tab contents to null before it gets
+   // freed. This is because the focus manager performs some operations
+@@ -2625,7 +2636,33 @@ void BrowserView::LinkOpeningFromGesture(
+   link_opened_from_gesture_callbacks_.Notify(disposition);
+ }
+ 
++bool BrowserView::IsMoltskinPanelWco() const {
++#if BUILDFLAG(IS_WIN)
++  if (!browser_ ||
++      browser_->GetType() != BrowserWindowInterface::Type::TYPE_APP) {
++    return false;
++  }
++  const auto* cmd = base::CommandLine::ForCurrentProcess();
++  return cmd && cmd->HasSwitch("moltskin-panel-port") &&
++         cmd->HasSwitch("moltskin-panel-wco");
++#else
++  return false;
++#endif
++}
++
++void BrowserView::UpdateMoltskinDraggableRegions(
++    const std::vector<blink::mojom::DraggableRegionPtr>& regions,
++    content::WebContents* contents) {
++  if (!IsMoltskinPanelWco() || contents != GetActiveWebContents()) {
++    return;
++  }
++  moltskin_draggable_region_ = gfx::DraggableRegionsToSkRegion(regions);
++}
++
+ bool BrowserView::AppUsesWindowControlsOverlay() const {
++  if (IsMoltskinPanelWco()) {
++    return true;
++  }
+   auto* const app_controller = web_app::AppBrowserController::From(browser());
+   return app_controller && app_controller->AppUsesWindowControlsOverlay();
+ }
+@@ -2649,8 +2686,10 @@ void BrowserView::UpdateWindowControlsOverlayEnabled() {
+   // action is required. See `UpdateWindowControlsOverlayAvailable()` for the
+   // conditions under which WCO is available.
+   auto* const app_controller = web_app::AppBrowserController::From(browser());
+-  bool enabled = is_window_controls_overlay_available_ && app_controller &&
+-                 app_controller->IsWindowControlsOverlayEnabled();
++  bool enabled = is_window_controls_overlay_available_ &&
++                 (IsMoltskinPanelWco() ||
++                  (app_controller &&
++                   app_controller->IsWindowControlsOverlayEnabled()));
+ 
+   if (enabled == window_controls_overlay_enabled_) {
+     return;
+@@ -2658,6 +2697,12 @@ void BrowserView::UpdateWindowControlsOverlayEnabled() {
+ 
+   window_controls_overlay_enabled_ = enabled;
+ 
++  if (window_controls_overlay_enabled_ && IsMoltskinPanelWco()) {
++    if (auto* contents = GetActiveWebContents()) {
++      contents->SetSupportsDraggableRegions(true);
++    }
++  }
++
+   // Clear the title-bar-area rect when window controls overlay is disabled.
+   if (!window_controls_overlay_enabled_) {
+     // The web contents can be null while the window is closing, but possibly
+@@ -3077,6 +3122,20 @@ void BrowserView::DidFinishNavigation(
+   }
+ }
+ 
++void BrowserView::PrimaryPageChanged(content::Page&) {
++  if (IsMoltskinPanelWco()) {
++    moltskin_draggable_region_ = std::nullopt;
++  }
++}
++
++void BrowserView::DidChangeThemeColor() {
++  if (IsMoltskinPanelWco() && browser_widget_) {
++    SafeInvoke(browser_widget_.get())
++        .Then(&BrowserWidget::GetFrameView)
++        .Then(&BrowserFrameView::WindowControlsOverlayEnabledChanged);
++  }
++}
++
+ void BrowserView::TouchModeChanged() {
+ #if BUILDFLAG(IS_CHROMEOS)
+   if (ui::TouchUiController::Get()->touch_ui()) {
+@@ -4021,11 +4080,17 @@ views::View* BrowserView::GetInitiallyFocusedView() {
+ }
+ 
+ bool BrowserView::ShouldShowWindowTitle() const {
++  if (IsMoltskinPanelWco()) {
++    return false;
++  }
+   return WindowFeatureController::From(browser_)->SupportsWindowFeature(
+       WindowFeatureController::WindowFeature::kFeatureTitleBar);
+ }
+ 
+ bool BrowserView::ShouldShowWindowIcon() const {
++  if (IsMoltskinPanelWco()) {
++    return false;
++  }
+ #if !BUILDFLAG(IS_CHROMEOS)
+   if (GetIsWebAppType() && !GetSupportsTabStrip()) {
+     return true;
+@@ -4608,8 +4673,11 @@ bool BrowserView::ShouldDescendIntoChildForEventHandling(
+   // mouse events that fall within the draggable region.
+   web_app::AppBrowserController* controller =
+       web_app::AppBrowserController::From(browser());
+-  if (AreDraggableRegionsEnabled() && controller &&
+-      controller->draggable_region().has_value()) {
++  const std::optional<SkRegion>& draggable_region =
++      (controller && controller->draggable_region().has_value())
++          ? controller->draggable_region()
++          : moltskin_draggable_region_;
++  if (AreDraggableRegionsEnabled() && draggable_region.has_value()) {
+     gfx::Point point_in_browser_view_coords(location);
+     views::View::ConvertPointToTarget(GetWidget()->GetRootView(), this,
+                                       &point_in_browser_view_coords);
+@@ -4622,7 +4690,7 @@ bool BrowserView::ShouldDescendIntoChildForEventHandling(
+ 
+     // Draggable regions should be ignored for clicks into any browser view's
+     // owned widgets, for example alerts, permission prompts or find bar.
+-    return !controller->draggable_region()->contains(
++    return !draggable_region->contains(
+                point_in_contents_web_view_coords.x(),
+                point_in_contents_web_view_coords.y()) ||
+            WidgetOwnedByAnchorContainsPoint(point_in_browser_view_coords);
+@@ -4866,15 +4934,18 @@ int BrowserView::NonClientHitTest(const gfx::Point& point) {
+   // we're in an app defined draggable region so we can return `HTCAPTION`.
+   web_app::AppBrowserController* controller =
+       web_app::AppBrowserController::From(browser());
++  const std::optional<SkRegion>& draggable_region =
++      (controller && controller->draggable_region().has_value())
++          ? controller->draggable_region()
++          : moltskin_draggable_region_;
+ 
+-  if (AreDraggableRegionsEnabled() && controller &&
+-      controller->draggable_region().has_value()) {
++  if (AreDraggableRegionsEnabled() && draggable_region.has_value()) {
+     // Draggable regions are defined relative to the web contents.
+     gfx::Point point_in_contents_web_view_coords(point_in_browser_view_coords);
+     views::View::ConvertPointToTarget(this, GetContentsView(),
+                                       &point_in_contents_web_view_coords);
+ 
+-    if (controller->draggable_region()->contains(
++    if (draggable_region->contains(
+             point_in_contents_web_view_coords.x(),
+             point_in_contents_web_view_coords.y())) {
+       // Draggable regions should be ignored for clicks into any browser view's
+diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
+index 39f1b1c431..b49ad024b5 100644
+--- a/chrome/browser/ui/views/frame/browser_view.h
++++ b/chrome/browser/ui/views/frame/browser_view.h
+@@ -53,6 +53,8 @@
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_contents_observer.h"
+ #include "third_party/blink/public/common/permissions/permission_utils.h"
++#include "third_party/blink/public/mojom/page/draggable_region.mojom-forward.h"
++#include "third_party/skia/include/core/SkRegion.h"
+ #include "ui/base/accelerators/accelerator.h"
+ #include "ui/base/identifier/typed_identifier.h"
+ #include "ui/base/metadata/metadata_header_macros.h"
+@@ -475,6 +477,16 @@ class BrowserView : public BrowserWindow,
+   // of a full titlebar. This is only supported for desktop web apps.
+   bool IsWindowControlsOverlayEnabled() const;
+ 
++  // Returns true when this TYPE_APP window is the Moltskin desktop panel
++  // running in frameless Windows Window Controls Overlay mode.
++  bool IsMoltskinPanelWco() const;
++
++  // Updates CSS -webkit-app-region draggable regions for the Moltskin panel
++  // WCO window (which runs via --app without an AppBrowserController).
++  void UpdateMoltskinDraggableRegions(
++      const std::vector<blink::mojom::DraggableRegionPtr>& regions,
++      content::WebContents* contents);
++
+   // Enable or disable the window controls overlay and notify the browser frame
+   // view of the update.
+   void ToggleWindowControlsOverlayEnabled(base::OnceClosure done);
+@@ -721,6 +733,8 @@ class BrowserView : public BrowserWindow,
+   void TitleWasSet(content::NavigationEntry* entry) override;
+   void DidFinishNavigation(
+       content::NavigationHandle* navigation_handle) override;
++  void PrimaryPageChanged(content::Page& page) override;
++  void DidChangeThemeColor() override;
+ 
+   // views::ClientView:
+   views::CloseRequestResult OnWindowCloseRequested() override;
+@@ -1385,6 +1399,7 @@ class BrowserView : public BrowserWindow,
+   bool is_window_controls_overlay_available_ = false;
+   bool unframed_mode_enabled_ = false;
+   bool window_management_permission_granted_ = false;
++  std::optional<SkRegion> moltskin_draggable_region_;
+ 
+   // True if the browser window has been shown at least once.
+   bool window_has_shown_ = false;
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.cc
+index a6efac48fe..0a933f789e 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_app_layout_impl.cc
+@@ -215,10 +215,17 @@ gfx::Rect BrowserViewAppLayoutImpl::CalculateTopContainerLayout(
+     CalculateTitlebarLayout(layout, params);
+   } else if (!views().web_app_frame_toolbar) {
+ #if !BUILDFLAG(IS_MAC)
+-    // If there's no toolbar at all, still have to make room for the titlebar.
+-    // Note that on Mac, the titlebar area is native, so it is not counted in
+-    // the client area and no adjustment is necessary.
+-    params.SetTop(GetBoundsBetweenExclusionZones(params).bottom());
++    if (delegate().IsWindowControlsOverlayEnabled()) {
++      // Keep WebContents extending all the way to the top edge under WCO and
++      // publish the unobscured titlebar strip to WebContents.
++      overlay_rect_ = GetBoundsBetweenExclusionZones(params);
++    } else {
++      // If there's no toolbar at all, still have to make room for the titlebar.
++      // Note that on Mac, the titlebar area is native, so it is not counted in
++      // the client area and no adjustment is necessary.
++      params.SetTop(GetBoundsBetweenExclusionZones(params).bottom());
++      overlay_rect_ = std::nullopt;
++    }
+ #endif
+   }
+ 
+diff --git a/chrome/browser/ui/views/frame/windows_caption_button.cc b/chrome/browser/ui/views/frame/windows_caption_button.cc
+index a24088e544..49e4837273 100644
+--- a/chrome/browser/ui/views/frame/windows_caption_button.cc
++++ b/chrome/browser/ui/views/frame/windows_caption_button.cc
+@@ -73,6 +73,11 @@ gfx::Size WindowsCaptionButton::CalculatePreferredSize(
+ }
+ 
+ SkColor WindowsCaptionButton::GetBaseForegroundColor() const {
++  if (frame_view_->GetBrowserView()->IsMoltskinPanelWco()) {
++    const SkColor bg = frame_view_->GetTitlebarColor();
++    return color_utils::IsDark(bg) ? SkColorSetRGB(0xF1, 0xF5, 0xF9)
++                                   : SkColorSetRGB(0x1E, 0x29, 0x3B);
++  }
+   // On Windows, the caption buttons are always on the right. If the horizontal
+   // tab strip isn't rendered, then the caption buttons will always be on the
+   // toolbar.
 diff --git a/chrome/browser/ui/views/toolbar/BUILD.gn b/chrome/browser/ui/views/toolbar/BUILD.gn
 index 211453abc0..defd94d25a 100644
 --- a/chrome/browser/ui/views/toolbar/BUILD.gn
