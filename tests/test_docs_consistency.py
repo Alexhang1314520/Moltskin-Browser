@@ -40,8 +40,13 @@ def _declared_capabilities() -> list[str]:
 
 
 def _mcp_tool_count() -> int:
-    mcp_src = (ROOT / "moltskin" / "services" / "core" / "mcp_server.py").read_text(encoding="utf-8")
-    return len(re.findall(r"@mcp\.tool\b", mcp_src))
+    core_dir = ROOT / "moltskin" / "services" / "core"
+    files = [core_dir / "mcp_server.py", *sorted((core_dir / "_mcp").glob("*.py"))]
+    return sum(
+        len(re.findall(r"@mcp\.tool\b", p.read_text(encoding="utf-8")))
+        for p in files
+        if p.is_file()
+    )
 
 
 def _router_count() -> int:
