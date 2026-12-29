@@ -262,9 +262,6 @@ async function consumeAgentSSE(path, payload, botContainer) {
         if (ev.confirm_kind === "takeover") {
           agentState.pausedForTakeoverPid = gateProfs[0]?.id || "";
           agentState.awaitingConfirmPids.clear();
-  agentState.pendingTakeover = null;
-  agentState.pausedForTakeoverPid = "";
-  syncAgentMonitorChrome();
         } else {
           agentState.awaitingConfirmPids = new Set(gateProfs.map((p) => p?.id).filter(Boolean));
         }
@@ -288,9 +285,6 @@ async function consumeAgentSSE(path, payload, botContainer) {
         botContainer.appendChild(buildInteractiveConfirmCard(ev, botContainer));
       } else if (ev.type === "confirm_resolved") {
         agentState.awaitingConfirmPids.clear();
-  agentState.pendingTakeover = null;
-  agentState.pausedForTakeoverPid = "";
-  syncAgentMonitorChrome();
         agentState.pendingTakeover = null;
         agentState.pausedForTakeoverPid = "";
         syncAgentMonitorChrome();

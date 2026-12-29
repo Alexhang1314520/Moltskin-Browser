@@ -261,7 +261,7 @@
       .map(([k, v]) => {
         const lbl = FIELD_LABELS_ZH[k] || k;
         const val = String(v).trim().slice(0, 60);
-        return `<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;background:var(--surface-2,#f8fafc);border:1px solid var(--border);font-size:11.5px;line-height:1.5;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(`${lbl}：${String(v)}`)}"><span style="color:var(--muted)">${esc(lbl)}</span><strong style="color:var(--text);font-weight:550;overflow:hidden;text-overflow:ellipsis">${esc(val)}</strong></span>`;
+        return `<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;background:var(--panel-2);border:1px solid var(--border);font-size:11.5px;line-height:1.5;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(`${lbl}：${String(v)}`)}"><span style="color:var(--muted)">${esc(lbl)}</span><strong style="color:var(--text);font-weight:550;overflow:hidden;text-overflow:ellipsis">${esc(val)}</strong></span>`;
       });
     if (hasMd) {
       chips.unshift(`<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;background:rgba(37,99,235,0.08);color:#2563eb;font-size:11.5px;font-weight:550">Markdown 全文</span>`);
@@ -270,8 +270,9 @@
     const followedTag = r.exported_to_social
       ? `<span style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:rgba(16,185,129,0.12);color:#059669;font-size:10.5px;font-weight:550;vertical-align:middle">已跟进</span>`
       : "";
+    const safeUrl = safeHttpUrl(rawUrl);
     const metaSub = [
-      rawUrl ? `<a href="${esc(rawUrl)}" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none" title="${esc(rawUrl)}">${esc(shortHost)} ↗</a>` : "",
+      safeUrl ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--muted);text-decoration:none" title="${esc(safeUrl)}">${esc(shortHost)} ↗</a>` : "",
       r.job_name ? esc(r.job_name) : "",
       r.profile_name ? esc(r.profile_name) : "",
     ].filter(Boolean).join(" · ");
@@ -281,7 +282,7 @@
       shotFile,
       titleCell: `
         <div style="font-weight:580;font-size:13px;color:var(--text);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden" title="${esc(headline)}">
-          ${rawUrl ? `<a href="${esc(rawUrl)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">${esc(headline)}</a>` : esc(headline)}${followedTag}
+          ${safeUrl ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none">${esc(headline)}</a>` : esc(headline)}${followedTag}
         </div>
         <div class="muted" style="font-size:11.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${metaSub}</div>`,
       fieldsCell: chips.length
@@ -1200,7 +1201,15 @@
         });
         if (!res.ok) throw new Error("截图读取失败");
         const blob = await res.blob();
-        if ($("scraperShotImg")) $("scraperShotImg").src = URL.createObjectURL(blob);
+        const img = $("scraperShotImg");
+        if (img) {
+          if (img.dataset.blobUrl) {
+            try { URL.revokeObjectURL(img.dataset.blobUrl); } catch (_) {}
+          }
+          const nextBlobUrl = URL.createObjectURL(blob);
+          img.dataset.blobUrl = nextBlobUrl;
+          img.src = nextBlobUrl;
+        }
         openModal("scraperShotMask");
       } catch (err) { toast(err.message, true); }
       return;
@@ -1848,6 +1857,7 @@
       const rows = items.map((it, i) => {
         const title = String(it.title || it.text || it.name || it.repo || `条目 #${i + 1}`).slice(0, 200);
         const url = it.url || "";
+        const safeUrl = safeHttpUrl(url);
         const author = String(it.author || it.channel || it.owner || it.company || "").slice(0, 60);
         const metrics = SCLI_ITEM_METRICS.filter(([k]) => it[k] !== undefined && it[k] !== null && it[k] !== "")
           .map(([k, l]) => `<span class="scli-metric"><i>${l}</i>${esc(String(it[k]))}</span>`).join("");
@@ -1855,7 +1865,7 @@
         return `<tr>
           <td class="scli-td-idx">${i + 1}</td>
           <td>
-            <div class="scli-item-title">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}</a>` : esc(title)}</div>
+            <div class="scli-item-title">${safeUrl ? `<a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer">${esc(title)}</a>` : esc(title)}</div>
             ${author ? `<div class="muted scli-item-desc">${esc(author)}</div>` : ""}
             ${desc ? `<div class="muted scli-item-desc">${esc(String(desc).slice(0, 160))}</div>` : ""}
           </td>
@@ -2114,6 +2124,15 @@
     toast(`已复制 ${links.length} 条链接`);
   });
 
+
+  $("scraperShotMask")?.addEventListener("close", () => {
+    const img = $("scraperShotImg");
+    if (img?.dataset.blobUrl) {
+      try { URL.revokeObjectURL(img.dataset.blobUrl); } catch (_) {}
+      delete img.dataset.blobUrl;
+      img.removeAttribute("src");
+    }
+  });
 
   if (typeof window.registerPageHooks === "function") {
     const hubHook = {

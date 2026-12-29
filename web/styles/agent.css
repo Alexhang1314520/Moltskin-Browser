@@ -2362,13 +2362,15 @@
 /* ---------------- Windows Native Frameless WCO Titlebar Integration ---------------- */
 :root[data-win-wco="1"] .side .brand,
 :root[data-win-wco="1"] .page-head,
+:root[data-win-wco="1"] .aia-top,
 :root[data-win-wco="1"] .agent-head {
   -webkit-app-region: drag;
   app-region: drag;
 }
-:root[data-win-wco="1"] :is(.side .brand, .page-head, .agent-head) :is(
-  button, a, input, select, textarea, label, [role="button"], [tabindex],
-  .head-toolgroup, .split, .agent-icon-btn, .agent-collapse-pill, .mobile-nav-btn
+:root[data-win-wco="1"] :is(.side .brand, .page-head, .aia-top, .agent-head) :is(
+  button, a, input, select, textarea, label, summary, details, [role="button"], [tabindex],
+  .head-toolgroup, .split, .agent-icon-btn, .agent-collapse-pill, .mobile-nav-btn,
+  .aia-tool, .aia-tools
 ) {
   -webkit-app-region: no-drag;
   app-region: no-drag;
@@ -2381,6 +2383,10 @@
 :root[data-win-wco="1"] .page-head {
   padding-top: max(14px, calc(var(--wco-height, 36px) * 0.36));
   padding-bottom: 12px;
+  padding-right: calc(var(--wco-right, 138px) + 16px);
+}
+:root[data-win-wco="1"] .aia-top {
+  min-height: max(48px, var(--wco-height, 36px));
   padding-right: calc(var(--wco-right, 138px) + 16px);
 }
 :root[data-win-wco="1"] .proxy-hero.page-head {
@@ -2411,6 +2417,9 @@
   :root[data-win-wco="1"] .shell:has(#agentDock.open) .page-head {
     padding-right: var(--page-gutter);
   }
+  :root[data-win-wco="1"] .shell:has(#agentDock.open) .aia-top {
+    padding-right: 20px;
+  }
   :root[data-win-wco="1"] .shell:has(#agentDock.open) .proxy-hero.page-head {
     padding-right: 0;
   }
@@ -2428,6 +2437,9 @@
 :root[data-win-wco="1"][data-win-wco-side="left"] .agent-head {
   padding-right: var(--page-gutter);
 }
+:root[data-win-wco="1"][data-win-wco-side="left"] .aia-top {
+  padding-right: 20px;
+}
 :root[data-win-wco="1"][data-win-wco-side="left"] .proxy-hero.page-head {
   padding-right: 0;
 }
@@ -2435,5 +2447,24 @@
   margin-right: var(--page-gutter);
 }
 :root[data-win-wco="1"][data-win-wco-side="left"] #errorBanner {
+  margin-right: var(--page-gutter) !important;
+}
+:root[dir="rtl"][data-win-wco="1"]:not([data-win-wco-side="left"]) .side .brand {
+  padding-right: calc(var(--wco-right, 138px) + 10px);
+}
+:root[dir="rtl"][data-win-wco="1"]:not([data-win-wco-side="left"]) .page-head,
+:root[dir="rtl"][data-win-wco="1"]:not([data-win-wco-side="left"]) .agent-head {
+  padding-right: var(--page-gutter);
+}
+:root[dir="rtl"][data-win-wco="1"]:not([data-win-wco-side="left"]) .aia-top {
+  padding-right: 20px;
+}
+:root[dir="rtl"][data-win-wco="1"]:not([data-win-wco-side="left"]) .proxy-hero.page-head {
+  padding-right: 0;
+}
+:root[dir="rtl"][data-win-wco="1"]:not([data-win-wco-side="left"]) .ai-discover-banner {
+  margin-right: var(--page-gutter);
+}
+:root[dir="rtl"][data-win-wco="1"]:not([data-win-wco-side="left"]) #errorBanner {
   margin-right: var(--page-gutter) !important;
 }

@@ -1416,7 +1416,7 @@
           </td>
           <td class="muted nowrap">${c.scout_profile_name ? `#${profileSeq(c.scout_profile_id)} ${esc(c.scout_profile_name)}` : "默认侦察池"}</td>
           <td style="text-align:right;white-space:nowrap">
-            <a class="btn small" href="${esc(c.profile_url)}" target="_blank" rel="noopener">查看主页</a>
+            ${safeHttpUrl(c.profile_url) ? `<a class="btn small" href="${esc(safeHttpUrl(c.profile_url))}" target="_blank" rel="noopener noreferrer">查看主页</a>` : ""}
             <button class="btn small" type="button" data-comp-del="${esc(c.id)}">移除</button>
           </td>
         </tr>`).join("")

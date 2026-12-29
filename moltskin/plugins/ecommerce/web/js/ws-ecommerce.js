@@ -95,7 +95,15 @@
   }
 
   let ecomTotpTimer = null;
+  let ecomTotpBusy = false;
   let activePreflightPid = "";
+
+  function stopEcomTotpTicker() {
+    if (ecomTotpTimer) {
+      clearInterval(ecomTotpTimer);
+      ecomTotpTimer = null;
+    }
+  }
 
   function formatTotpSpaced(code) {
     const s = String(code || "").trim();
@@ -105,29 +113,34 @@
   function ensureEcomTotpTicker() {
     if (ecomTotpTimer) return;
     ecomTotpTimer = setInterval(async () => {
-      if (state.page !== "ecommerce-hub") return;
+      if (state.page !== "ecommerce-hub" || ecomTotpBusy) return;
       const pills = document.querySelectorAll("#ecomStoresRows [data-ec-copy-totp]");
       if (!pills.length) return;
-      for (const el of pills) {
-        let rem = Number(el.dataset.remain || 0) - 1;
-        if (rem <= 0) {
-          const pid = el.dataset.ecCopyTotp;
-          const plat = el.dataset.plat || "";
-          el.dataset.remain = "30";
-          try {
-            const fresh = await api(`/profiles/${encodeURIComponent(pid)}/totp?platform=${encodeURIComponent(plat)}`);
-            if (fresh?.code) {
-              el.dataset.code = fresh.code;
-              rem = Number(fresh.remaining_seconds || 30);
-              const codeSpan = el.querySelector(".ecom-totp-val");
-              if (codeSpan) codeSpan.textContent = formatTotpSpaced(fresh.code);
-            }
-          } catch { /* ignore transient error */ }
+      ecomTotpBusy = true;
+      try {
+        for (const el of pills) {
+          let rem = Number(el.dataset.remain || 0) - 1;
+          if (rem <= 0) {
+            const pid = el.dataset.ecCopyTotp;
+            const plat = el.dataset.plat || "";
+            el.dataset.remain = "30";
+            try {
+              const fresh = await api(`/profiles/${encodeURIComponent(pid)}/totp?platform=${encodeURIComponent(plat)}`);
+              if (fresh?.code) {
+                el.dataset.code = fresh.code;
+                rem = Number(fresh.remaining_seconds || 30);
+                const codeSpan = el.querySelector(".ecom-totp-val");
+                if (codeSpan) codeSpan.textContent = formatTotpSpaced(fresh.code);
+              }
+            } catch { /* ignore transient error */ }
+          }
+          el.dataset.remain = String(Math.max(0, rem));
+          el.classList.toggle("is-expiring", rem <= 5);
+          const secSpan = el.querySelector(".ecom-totp-sec");
+          if (secSpan) secSpan.textContent = `${Math.max(0, rem)}s`;
         }
-        el.dataset.remain = String(Math.max(0, rem));
-        el.classList.toggle("is-expiring", rem <= 5);
-        const secSpan = el.querySelector(".ecom-totp-sec");
-        if (secSpan) secSpan.textContent = `${Math.max(0, rem)}s`;
+      } finally {
+        ecomTotpBusy = false;
       }
     }, 1000);
   }
@@ -1398,6 +1411,9 @@
     const ecomHook = {
       open() {
         window.loadEcommerceHub?.();
+      },
+      leave() {
+        if (!ecomPages.includes(state.page)) stopEcomTotpTicker();
       },
       onRefresh() {
         window.loadEcommerceHub?.();

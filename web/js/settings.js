@@ -4192,12 +4192,18 @@ async function runBatchJob(action, ids) {
       jobTimer = null;
       toast(`批量${action === "launch" ? "打开" : "关闭"}完成：成功 ${current.ok}${current.failed ? `，失败 ${current.failed}` : ""}`, current.failed > 0);
       await refresh();
+      return true;
     }
+    return false;
   };
-  await tick();
   clearInterval(jobTimer);
-  jobTimer = setInterval(tick, 800);
+  jobTimer = null;
+  const done = await tick();
+  if (!done && $("jobMask")?.open) {
+    jobTimer = setInterval(tick, 800);
+  }
 }
+$("jobMask").addEventListener("close", () => { if (jobTimer) { clearInterval(jobTimer); jobTimer = null; } });
 $("jobMask").querySelectorAll("[data-close]").forEach((el) =>
   el.addEventListener("click", () => { if (jobTimer) { clearInterval(jobTimer); jobTimer = null; } }));
 
@@ -4482,14 +4488,15 @@ async function runUpdateCheck(manual = false) {
         if (canInApp) {
           go("settings");
           openSettingsSection("general");
-          setTimeout(() => $("updCard")?.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
+          setTimeout(() => $("updatePanelCard")?.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
           await api("/system/update/install", { method: "POST" });
           const st2 = await api("/system/update/status");
           renderUpdateView(st2, null);
           scheduleUpdatePolling();
           toast(`已开始应用内下载 v${info.latest_version}，请稍候…`);
         } else {
-          window.open(info.html_url || info.release_url, "_blank", "noopener");
+          const releaseUrl = safeHttpUrl(info.html_url || info.release_url);
+          if (releaseUrl) window.open(releaseUrl, "_blank", "noopener,noreferrer");
         }
       }
     } else if (info?.channel_isolated && info?.message) {

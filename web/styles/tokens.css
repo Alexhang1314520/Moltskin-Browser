@@ -521,7 +521,7 @@
 }
 .km-dot.ok { background: #10b981; box-shadow: 0 0 0 3px color-mix(in srgb, #10b981 14%, transparent); }
 .km-dot.busy { background: var(--accent, #2563eb); box-shadow: 0 0 0 3px color-mix(in srgb, #2563eb 18%, transparent); }
-.km-dot.err { background: var(--danger, #dc2626); }
+.km-dot.err { background: var(--err); }
 .km-info {
   display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1;
 }
@@ -545,7 +545,7 @@
   font-size: 12px; font-weight: 500; color: var(--dim); white-space: nowrap;
 }
 .km-state.ok { color: #059669; }
-.km-state.err { color: var(--danger, #dc2626); }
+.km-state.err { color: var(--err); }
 .km-prog {
   margin-top: 6px; max-width: 340px;
 }

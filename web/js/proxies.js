@@ -90,7 +90,7 @@ function renderProxies() {
     <td class="proxy-id-cell"><div class="proxy-identity">${badgeHtml}<div class="proxy-lines"><strong title="${esc(p.name)}">${esc(p.name)}</strong>
       <span class="mono proxy-detail" title="${esc(endpoint)}">${esc(endpoint)}</span></div></div></td>
     <td class="proxy-exit-cell" data-label="出口 IP / 地区"><div class="proxy-lines"><span class="mono">${esc(p.exit_ip || "—")}</span>
-      ${countryTxt ? `<span class="proxy-detail">${countryTxt}</span>` : ""}</div></td>
+      ${countryTxt ? `<span class="proxy-detail">${esc(countryTxt)}</span>` : ""}</div></td>
     <td class="proxy-purity-cell" data-label="IP 类型 / 纯净度">${renderIpPurityBadgeHtml(p)}</td>
     <td class="proxy-state-cell"><div class="proxy-lines"><div class="proxy-state-inline"><span class="proxy-status ${esc(p.status)}">${esc(PROXY_STATUS[p.status] || p.status)}</span></div>
       ${p.latency_ms != null ? `<span class="mono proxy-detail">${esc(p.latency_ms)} ms</span>` : ""}</div></td>

@@ -614,11 +614,12 @@ function renderStructuredCard(card) {
       : (previewRows.length
           ? "页面现场截图 · 采集完成时的页面画面（点击查看大图）"
           : "页面现场截图 · 本次未解析到列表数据，可直接查看页面实际状态（点击查看大图）");
+    const safeCardUrl = safeHttpUrl(card.url);
     const shotHtml = hasShot
       ? `<div class="agent-data-shot">
           <div class="agent-data-shot-head">
             <span>${esc(shotCaption)}</span>
-            ${card.url ? `<a href="${esc(card.url)}" target="_blank" rel="noopener" class="agent-data-shot-url" title="${esc(card.url)}">${esc(card.page_title || card.url)}</a>` : ""}
+            ${safeCardUrl ? `<a href="${esc(safeCardUrl)}" target="_blank" rel="noopener noreferrer" class="agent-data-shot-url" title="${esc(safeCardUrl)}">${esc(card.page_title || safeCardUrl)}</a>` : (card.page_title ? `<span class="agent-data-shot-url">${esc(card.page_title)}</span>` : "")}
           </div>
           <button type="button" class="agent-data-shot-btn" data-shot-zoom="1" title="点击放大查看完整截图">
             <img src="${esc(card.screenshot)}" alt="采集页面现场截图" loading="lazy">

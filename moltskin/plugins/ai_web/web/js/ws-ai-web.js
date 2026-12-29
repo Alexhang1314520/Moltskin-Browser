@@ -494,13 +494,13 @@
         formatLabel = "Netscape Cookie 文本";
         envs = [{ cookies: netscapeLines.map((l) => ({ domain: l.split("\t")[0], value: "1" })) }];
       } else {
-        box.innerHTML = `<span style="color:var(--danger)">解析失败：内容不是有效的环境 JSON 或 Cookie 格式，请检查粘贴是否完整。</span>`;
+        box.innerHTML = `<span style="color:var(--err)">解析失败：内容不是有效的环境 JSON 或 Cookie 格式，请检查粘贴是否完整。</span>`;
         return;
       }
     }
 
     if (!envs.length) {
-      box.innerHTML = `<span style="color:var(--danger)">未在内容中识别到有效的环境或 Cookie 条目。</span>`;
+      box.innerHTML = `<span style="color:var(--err)">未在内容中识别到有效的环境或 Cookie 条目。</span>`;
       return;
     }
 

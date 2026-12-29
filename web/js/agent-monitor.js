@@ -464,9 +464,11 @@ function teardownMonitorStream(pid, opts = {}) {
     try { URL.revokeObjectURL(st.prevObjUrl); } catch (_) {}
     st.prevObjUrl = "";
   }
-  const activeFrame = agentState.windowFrames.get(pid)?.preview_image;
-  if (st.objUrl && st.objUrl.startsWith("blob:") && activeFrame !== st.objUrl) {
+  const frameObj = agentState.windowFrames.get(pid);
+  const activeFrame = frameObj?.preview_image;
+  if (st.objUrl && st.objUrl.startsWith("blob:") && (!opts.keepMeta || activeFrame !== st.objUrl)) {
     try { URL.revokeObjectURL(st.objUrl); } catch (_) {}
+    if (frameObj && frameObj.preview_image === st.objUrl) frameObj.preview_image = "";
     st.objUrl = "";
   }
   if (opts.keepMeta && agentState.windowFrames.has(pid)) {

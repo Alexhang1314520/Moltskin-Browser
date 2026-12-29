@@ -1264,11 +1264,16 @@ $("wuStartBtn").onclick = async () => {
         jobTimer = null;
         toast(`Cookie Robot 养号完成：成功 ${current.ok} 个`, current.failed > 0);
         await refresh();
+        return true;
       }
+      return false;
     };
-    await tick();
     clearInterval(jobTimer);
-    jobTimer = setInterval(tick, 900);
+    jobTimer = null;
+    const done = await tick();
+    if (!done && $("jobMask")?.open) {
+      jobTimer = setInterval(tick, 900);
+    }
   } catch (err) {
     closeModal("jobMask");
     toast(err.message, true);

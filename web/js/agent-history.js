@@ -513,6 +513,10 @@ function toggleSideAgent(forceOpen, opts = {}) {
     renderPinnedWindowChips();
     syncRunningWindowsToMonitor();
     if (!opts.boot && !phoneLayout.matches) setTimeout(() => $("agentInput")?.focus(), 120);
+  } else {
+    for (const pid of [...agentMonitorStreams.keys()]) {
+      teardownMonitorStream(pid, { keepMeta: true });
+    }
   }
 }
 

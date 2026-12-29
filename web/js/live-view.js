@@ -3,6 +3,7 @@ const liveViewState = {
   profileId: "",
   targetId: "",
   ws: null,
+  connectSeq: 0,
   reconnectTimer: null,
   reconnectAttempts: 0,
   hasRenderedFrame: false,
@@ -220,6 +221,7 @@ function _liveTeardownSocket() {
 }
 
 async function _liveConnectStream(profileId, isReconnect = false) {
+  const seq = ++liveViewState.connectSeq;
   _liveTeardownSocket();
   if (!isReconnect) {
     liveViewState.reconnectAttempts = 0;
@@ -244,9 +246,10 @@ async function _liveConnectStream(profileId, isReconnect = false) {
       method: "POST",
       body: JSON.stringify({ width: 0, height: 0 }),
     });
-    if (!$("liveViewMask").open || liveViewState.profileId !== profileId) return;
+    if (seq !== liveViewState.connectSeq || !$("liveViewMask").open || liveViewState.profileId !== profileId) return;
     _liveApplyMeta(sess);
 
+    _liveTeardownSocket();
     const ws = new WebSocket(sess.ws_url);
     ws.binaryType = "arraybuffer";
     liveViewState.ws = ws;
@@ -283,7 +286,7 @@ async function _liveConnectStream(profileId, isReconnect = false) {
     };
     ws.onerror = () => {};
   } catch (err) {
-    if (!$("liveViewMask").open || liveViewState.profileId !== profileId) return;
+    if (seq !== liveViewState.connectSeq || !$("liveViewMask").open || liveViewState.profileId !== profileId) return;
     _liveScheduleReconnect(profileId, err.message || "无法连接后台浏览器");
   }
 }
@@ -309,6 +312,7 @@ function _liveScheduleReconnect(profileId, reason) {
 }
 
 function closeLiveViewport() {
+  liveViewState.connectSeq += 1;
   _liveCancelPendingMove();
   _liveTeardownSocket();
   const pid = liveViewState.profileId;
@@ -318,7 +322,7 @@ function closeLiveViewport() {
   if (pid) {
     api(`/profiles/${encodeURIComponent(pid)}/live`, { method: "DELETE" }).catch(() => {});
   }
-  closeModal("liveViewMask");
+  if ($("liveViewMask")?.open) closeModal("liveViewMask");
 }
 
 window._syncLiveStageAiAura = function _syncLiveStageAiAura(profileId, pulseMs = 0) {
@@ -465,6 +469,11 @@ function openLiveViewport(profileId) {
   $("liveViewMask").addEventListener("cancel", (e) => {
     e.preventDefault();
     closeLiveViewport();
+  });
+  $("liveViewMask").addEventListener("close", () => {
+    if (liveViewState.profileId || liveViewState.ws || liveViewState.reconnectTimer) {
+      closeLiveViewport();
+    }
   });
   $("liveRetryBtn").onclick = () => {
     if (liveViewState.profileId) _liveConnectStream(liveViewState.profileId, false);

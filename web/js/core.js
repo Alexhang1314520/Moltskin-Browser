@@ -337,6 +337,16 @@ function esc(value) {
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[ch]);
 }
+function safeHttpUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  try {
+    const u = new URL(s);
+    if (u.protocol === "http:" || u.protocol === "https:") return u.href;
+  } catch (_) { /* reject non-HTTP(S) or malformed URLs */ }
+  return "";
+}
+window.safeHttpUrl = safeHttpUrl;
 function icon(name, cls = "") {
   return `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 }

@@ -62,7 +62,7 @@
 
   function registerLangDict(lang, payload) {
     if (!lang || !payload || typeof payload !== "object") return null;
-    const staticMap = new Map(Object.entries(payload.static || {}));
+    const staticMap = new Map(Object.entries({ ...(payload.static || {}), ...(payload.exact || {}) }));
     const compiledTpls = _compileTplPairs(payload.tpl || []);
     const dict = { staticMap, compiledTpls };
     LOADED_DICTS.set(lang, dict);
