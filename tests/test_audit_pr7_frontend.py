@@ -53,10 +53,10 @@ def test_frontend_xss_and_url_sinks_escaped_and_validated():
     social_js = (ROOT / "moltskin/plugins/social/web/js/ws-social.js").read_text(encoding="utf-8")
     assert "safeHttpUrl(c.profile_url)" in social_js
 
-    settings_js = (ROOT / "web/js/settings.js").read_text(encoding="utf-8")
-    assert "safeHttpUrl(info.html_url || info.release_url)" in settings_js
-    assert '$("updatePanelCard")?.scrollIntoView' in settings_js
-    assert '$("updCard")' not in settings_js
+    updates_js = (ROOT / "web/js/settings-kernels-updates.js").read_text(encoding="utf-8")
+    assert "safeHttpUrl(info.html_url || info.release_url)" in updates_js
+    assert '$("updatePanelCard")?.scrollIntoView' in updates_js
+    assert '$("updCard")' not in updates_js
 
 
 def test_frontend_resource_leaks_and_agent_takeover_state_fixed():
@@ -64,9 +64,9 @@ def test_frontend_resource_leaks_and_agent_takeover_state_fixed():
     assert "connectSeq" in live_js
     assert '$("liveViewMask").addEventListener("close"' in live_js
 
-    settings_js = (ROOT / "web/js/settings.js").read_text(encoding="utf-8")
-    assert '$("jobMask").addEventListener("close"' in settings_js
-    assert "const done = await tick();" in settings_js
+    dashboard_js = (ROOT / "web/js/dashboard-runtime.js").read_text(encoding="utf-8")
+    assert '$("jobMask").addEventListener("close"' in dashboard_js
+    assert "const done = await tick();" in dashboard_js
 
     social_suite_js = (ROOT / "web/js/social-suite.js").read_text(encoding="utf-8")
     assert "const done = await tick();" in social_suite_js

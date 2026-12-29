@@ -147,7 +147,7 @@ def test_panel_html_and_js_wire_skill_only_optin_banner():
     html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     for elem_id in ("aiDiscoverBanner", "aiDiscoverAgents", "aiDiscoverConnectBtn", "aiDiscoverDismissBtn"):
         assert f'id="{elem_id}"' in html
-    js = (ROOT / "web" / "js" / "settings.js").read_text(encoding="utf-8")
+    js = (ROOT / "web" / "js" / "settings-ai-security.js").read_text(encoding="utf-8")
     assert "renderAiDiscoverBanner" in js
     assert "install_mcp: false" in js
     assert "/agent-skills/preferences" in js

@@ -79,7 +79,7 @@ def test_dashboard_load_profiles_paginates_past_500_cap():
     if not node:
         pytest.skip("node not installed")
 
-    settings_js = (Path(__file__).resolve().parents[1] / "web" / "js" / "settings.js").read_text(encoding="utf-8")
+    settings_js = (Path(__file__).resolve().parents[1] / "web" / "js" / "dashboard-runtime.js").read_text(encoding="utf-8")
     start = settings_js.index("const DASHBOARD_PROFILE_PAGE_CAP")
     end = settings_js.index("\nfunction pollDashboard()", start)
     snippet = settings_js[start:end]

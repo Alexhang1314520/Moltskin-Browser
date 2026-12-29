@@ -170,7 +170,10 @@ STYLE_FILES = frozenset({
 })
 JS_FILES = frozenset({
     "core", "profiles", "profiles-list", "profiles-actions", "profiles-batch",
-    "table-import", "proxies", "settings", "team-sync",
+    "table-import", "proxies",
+    "logs", "settings-kernels-updates", "settings-ai-security", "settings",
+    "extensions-center", "local-dir-import", "cookies-schedules", "dashboard-runtime",
+    "team-sync",
     "social-suite", "agent-state", "agent-monitor", "agent-history", "agent-provider-hub", "agent-cards", "agent",
     "live-view", "workspaces",
     "i18n-patterns", "appearance-usage",

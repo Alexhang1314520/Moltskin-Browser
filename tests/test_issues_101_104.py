@@ -49,7 +49,7 @@ def api(builtin_plugins):
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node required to run settings.js polling harness")
 def test_issue_101_update_polling_reads_updCurVer_and_caps_error_backoff():
-    settings_js = (REPO_ROOT / "web" / "js" / "settings.js").read_text(encoding="utf-8")
+    settings_js = (REPO_ROOT / "web" / "js" / "settings-kernels-updates.js").read_text(encoding="utf-8")
     assert "updCurrentVer" not in settings_js
     assert '$("updCurVer")' in settings_js
 
