@@ -309,7 +309,10 @@ def test_email_oauth_crud_test_rotation_and_otp_read(api, monkeypatch):
     assert odata["woke_email_window"] is False
     assert odata["email_address"] == "acct@hotmail.com"
 
-    # Built-in agent tool works with matching kwargs (regression for wait_sec/fill_target mismatch)
+    # Built-in agent tool: blocks plaintext auto_fill=False on cloud LLMs, works with local LLM
+    with pytest.raises(ops_tools.AgentError):
+        ops_tools._tool_read_verification_code({"profile_id": pid, "channel": "auto", "auto_fill": False})
+    db.set_setting("agent_provider_profiles", {"deepseek": {"base_url": "http://127.0.0.1:11434/v1"}})
     agent_res = ops_tools._tool_read_verification_code({"profile_id": pid, "channel": "auto", "auto_fill": False})
     assert agent_res["result"]["code"] == "492817"
 

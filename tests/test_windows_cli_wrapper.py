@@ -105,11 +105,12 @@ def test_windows_cli_wrapper_is_batch_file_with_crlf_and_no_posix_exports(tmp_pa
     raw = wrapper_path.read_bytes()
     expected = (
         "@echo off\r\n"
+        "chcp 65001 >nul\r\n"
         f'set "PYTHONPATH={browser_cli.ROOT};%PYTHONPATH%"\r\n'
         f'"{py_exec}" -m moltskin.browser_cli %*\r\n'
     )
     assert raw == expected.encode("utf-8")
-    assert raw.count(b"\r\n") == 3
+    assert raw.count(b"\r\n") == 4
     assert b"\n" not in raw.replace(b"\r\n", b"")
     text = raw.decode("utf-8")
     for posix_only in ("#!/usr/bin/env bash", "export ", '"$@"', "LD_LIBRARY_PATH", "PYTHONHOME"):

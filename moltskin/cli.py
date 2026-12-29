@@ -127,6 +127,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
 
 def _cmd_mcp(args: argparse.Namespace) -> int:
+    import os
     from .services.core.mcp_server import main as mcp_main
 
     mcp_argv: list[str] = [
@@ -137,8 +138,12 @@ def _cmd_mcp(args: argparse.Namespace) -> int:
     ]
     if args.transport is not None:
         mcp_argv.extend(["--transport", str(args.transport)])
+    elif not os.environ.get("MOLTSKIN_MCP_TRANSPORT"):
+        mcp_argv.extend(["--transport", "stdio"])
     if args.toolset is not None:
         mcp_argv.extend(["--toolset", str(args.toolset)])
+    elif not os.environ.get("MOLTSKIN_MCP_TOOLSET"):
+        mcp_argv.extend(["--toolset", "safe"])
     if args.auto_start:
         mcp_argv.append("--auto-start")
     mcp_main(mcp_argv)

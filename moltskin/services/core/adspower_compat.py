@@ -577,7 +577,7 @@ def op_browser_start(
     if row["status"] == "running":
         with db.session() as conn:
             active_sess = launcher._active_session(conn, pid)
-        if active_sess is not None and launcher._session_alive(active_sess):
+        if active_sess is None or launcher._session_alive(active_sess):
             try:
                 cdp.read_devtools_endpoint(profile_dir, timeout=0.6)
                 already_live = True
@@ -659,7 +659,7 @@ def op_browser_active(
     if row["status"] == "running":
         with db.session() as conn:
             active_sess = launcher._active_session(conn, pid)
-        if active_sess is not None and launcher._session_alive(active_sess):
+        if active_sess is None or launcher._session_alive(active_sess):
             try:
                 ep = cdp.read_devtools_endpoint(profile_dir, timeout=0.8)
                 ws_url = _extract_devtools_ws_url(ep)

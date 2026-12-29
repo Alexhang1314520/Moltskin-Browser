@@ -305,7 +305,7 @@ def _tool_create_recurring_schedule(args: dict[str, Any]) -> dict[str, Any]:
             target_ids=target_ids,
             task_config=tcfg,
         )
-        created = sch_router.create_schedule(payload)["data"]
+        created = sch_router.create_schedule_record(payload)
     except Exception as exc:  # noqa: BLE001
         raise AgentError(str(exc)) from exc
     return {

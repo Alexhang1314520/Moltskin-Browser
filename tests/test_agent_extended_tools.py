@@ -52,12 +52,21 @@ def test_agent_extended_tools_end_to_end(data_dir, monkeypatch):
     deleted = agent_tools.execute_agent_tool("manage_calendar_post", {"action": "delete", "task_id": t1_id})
     assert deleted["result"]["deleted"] is True
 
-    # 2. read_verification_code (SMS channel)
+    # 2. read_verification_code (SMS channel): cloud LLM redacts plaintext OTP, local LLM receives code
     monkeypatch.setattr(
         sms_otp,
         "autofill_sms_otp_for_profile",
         lambda pid, **kw: {"ok": True, "code": "654321", "filled": True, "profile_id": pid},
     )
+    cloud_otp_out = agent_tools.execute_agent_tool(
+        "read_verification_code",
+        {"profile_id": "pf_t1", "channel": "sms", "auto_fill": True},
+    )
+    assert cloud_otp_out["result"]["filled"] is True
+    assert cloud_otp_out["result"]["otp_redacted_for_cloud_llm"] is True
+    assert "654321" not in cloud_otp_out["summary"]
+
+    db.set_setting("agent_provider_profiles", {"deepseek": {"base_url": "http://127.0.0.1:11434/v1"}})
     otp_out = agent_tools.execute_agent_tool(
         "read_verification_code",
         {"profile_id": "pf_t1", "channel": "sms", "auto_fill": True},

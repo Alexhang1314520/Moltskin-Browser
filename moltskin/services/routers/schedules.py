@@ -148,20 +148,20 @@ def _enforce_schedule_auth(
                     )
 
 
-@router.post("/api/v1/schedules", status_code=201)
-def create_schedule(payload: ScheduleCreate, request: Request):
+def create_schedule_record(payload: ScheduleCreate, *, request: Request | None = None) -> dict[str, Any]:
     fields = payload.model_dump()
     _validate_schedule(fields)
     act = fields["action"]
     norm_cfg = scheduler.normalize_task_config(fields.get("task_config"), act)
     norm_perms = scheduler.normalize_permissions(fields.get("permissions"), act)
-    _enforce_schedule_auth(
-        request,
-        action=act,
-        target_type=str(fields.get("target_type") or "all"),
-        target_ids=fields.get("target_ids") or [],
-        task_config=norm_cfg,
-    )
+    if request is not None:
+        _enforce_schedule_auth(
+            request,
+            action=act,
+            target_type=str(fields.get("target_type") or "all"),
+            target_ids=fields.get("target_ids") or [],
+            task_config=norm_cfg,
+        )
     schedule_id = new_id("sch")
     ts = db.now()
     with db.session() as conn:
@@ -190,7 +190,12 @@ def create_schedule(payload: ScheduleCreate, request: Request):
     db.log("schedule.create", schedule_id, {"name": fields["name"], "action": act})
     with db.session() as conn:
         row = conn.execute("SELECT * FROM schedules WHERE id=?", (schedule_id,)).fetchone()
-    return {"data": _serialize_schedule(row)}
+    return _serialize_schedule(row)
+
+
+@router.post("/api/v1/schedules", status_code=201)
+def create_schedule(payload: ScheduleCreate, request: Request):
+    return {"data": create_schedule_record(payload, request=request)}
 
 
 @router.patch("/api/v1/schedules/{schedule_id}")

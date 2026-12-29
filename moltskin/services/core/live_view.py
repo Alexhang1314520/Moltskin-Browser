@@ -1485,7 +1485,7 @@ class LiveViewportManager:
             if relay.is_alive and relay.has_ws_clients:
                 return False
             self._relays.pop(profile_id, None)
-            dead_tokens = [k for k, (pid, _) in self._tokens.items() if pid == profile_id]
+            dead_tokens = [k for k, entry in self._tokens.items() if entry[0] == profile_id]
             for k in dead_tokens:
                 self._tokens.pop(k, None)
         relay.close()

@@ -1077,7 +1077,6 @@ def stream_deepseek_completion(
             can_retry = (
                 attempt < len(_TRANSIENT_RETRY_DELAYS)
                 and not content_parts
-                and not reasoning_parts
                 and not tool_map
                 and not cancel_event.is_set()
             )
@@ -1090,7 +1089,6 @@ def stream_deepseek_completion(
             can_retry = (
                 attempt < len(_TRANSIENT_RETRY_DELAYS)
                 and not content_parts
-                and not reasoning_parts
                 and not tool_map
                 and not cancel_event.is_set()
                 and _is_transient_upstream_error(str(exc), last_status)

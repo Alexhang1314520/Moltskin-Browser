@@ -516,20 +516,25 @@ def check_external_ai_guard(
         return True, "", ""
 
     if bool(db.get_setting("ai_block_external_secret_routes", True)) and is_external_secret_route(method, path):
-        # Programmatic scoped tokens explicitly granted `cookies` scope (without X-Moltskin-Agent)
-        # are allowed to read per-profile / per-account cookies within their profile ACL.
-        is_explicit_cookie_read = (
-            (method or "GET").upper() == "GET"
-            and not (agent_header or "").strip()
+        # Programmatic scoped tokens (without X-Moltskin-Agent) rely on route-level scope & ACL checks
+        # for explicit cookie reads and ai-web exports; external AI agents are strictly blocked.
+        is_programmatic_scoped_exception = (
+            not (agent_header or "").strip()
             and auth_ctx is not None
             and not auth_ctx.is_master
-            and "cookies" in auth_ctx.scopes
             and (
-                (_path_matches_prefix(path, "/api/v1/profiles") and path.endswith("/cookies"))
-                or (_path_matches_prefix(path, "/api/v1/ext/ai-accounts/accounts") and path.endswith("/cookies"))
+                (
+                    (method or "GET").upper() == "GET"
+                    and "cookies" in auth_ctx.scopes
+                    and (
+                        (_path_matches_prefix(path, "/api/v1/profiles") and path.endswith("/cookies"))
+                        or (_path_matches_prefix(path, "/api/v1/ext/ai-accounts/accounts") and path.endswith("/cookies"))
+                    )
+                )
+                or ((method or "GET").upper() == "POST" and path == "/api/v1/ai-web/export")
             )
         )
-        if not is_explicit_cookie_read:
+        if not is_programmatic_scoped_exception:
             return (
                 False,
                 "EXTERNAL_AI_SECRET_BLOCKED",

@@ -273,7 +273,8 @@ def test_ms15_backup_legacy_pointer_streams_without_read_bytes(data_dir: Path, m
 
 
 def test_ms08_tick_once_dispatches_before_unreachable_probes_and_backs_off(api, monkeypatch):
-    from moltskin.services.core import cdp, social_ops
+    from moltskin.services.core import cdp, extensions_loader, social_ops
+    monkeypatch.setattr(extensions_loader, "is_extension_enabled", lambda _ext_id: True)
 
     db.set_setting("memory_governor_enabled", True)
     db.set_setting("idle_hibernate_minutes", 1)
