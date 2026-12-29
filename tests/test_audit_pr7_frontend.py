@@ -53,7 +53,10 @@ def test_frontend_xss_and_url_sinks_escaped_and_validated():
     agent_cards_js = (ROOT / "web/js/agent-cards.js").read_text(encoding="utf-8")
     assert "safeHttpUrl(card.url)" in agent_cards_js
 
-    social_js = (ROOT / "moltskin/plugins/social/web/js/ws-social.js").read_text(encoding="utf-8")
+    social_js = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted((ROOT / "moltskin/plugins/social/web/js").glob("*.js"))
+    )
     assert "safeHttpUrl(c.profile_url)" in social_js
 
     updates_js = (ROOT / "web/js/settings-kernels-updates.js").read_text(encoding="utf-8")
