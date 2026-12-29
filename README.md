@@ -37,29 +37,12 @@
   <a href="#ai-agents-mcp--playwright">AI &amp; MCP</a> ·
   <a href="#documentation">Docs</a> ·
   <a href="https://discord.gg/KaRR3RXVB">Discord</a> ·
-  <a href="#community">Community</a> ·
-  <a href="https://moltskin.org/en/sponsor/"><strong>Sponsor</strong></a>
+  <a href="#community">Community</a>
 </p>
 
 </div>
 
 ---
-
-<table>
-  <tr>
-    <td width="252" align="center" valign="middle">
-      <a href="https://moltskin.org/en/sponsor/">
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="docs/sponsor-slot-dark.svg">
-          <img src="docs/sponsor-slot-light.svg" width="240" height="72" alt="Become a Moltskin Sponsor">
-        </picture>
-      </a>
-    </td>
-    <td valign="middle">
-      <b><a href="https://moltskin.org/en/sponsor/">Become an Official Proxy / AI Infra Sponsor</a></b> — Reach 10,600+ multi-account operators &amp; AI agent builders who pair every isolated Chromium profile with a dedicated Residential/Static ISP proxy or AI API. <b><a href="https://moltskin.org/en/sponsor/">View slots &amp; metrics →</a></b> · Contact: <a href="mailto:xiaoyushui2022@163.com"><code>xiaoyushui2022@163.com</code></a>
-    </td>
-  </tr>
-</table>
 
 **Moltskin** is a local-first, MIT open-source **anti-detect fingerprint browser** built on patched Chromium `159`. Each window runs in an isolated profile directory with its own coherent hardware/OS fingerprint, cookies, and proxy — designed both for **visual multi-account operations** and as a **profile-isolated browser for Antigravity, Claude Code, Codex, Cursor, and Playwright**.
 
