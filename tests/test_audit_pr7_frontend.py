@@ -43,7 +43,10 @@ def test_frontend_xss_and_url_sinks_escaped_and_validated():
     assert "${esc(countryTxt)}" in proxies_js
     assert '<span class="proxy-detail">${countryTxt}</span>' not in proxies_js
 
-    scraper_js = (ROOT / "moltskin/plugins/scraper/web/js/ws-scraper.js").read_text(encoding="utf-8")
+    scraper_js = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted((ROOT / "moltskin/plugins/scraper/web/js").glob("*.js"))
+    )
     assert "safeHttpUrl(rawUrl)" in scraper_js
     assert "safeHttpUrl(url)" in scraper_js
 
@@ -97,6 +100,10 @@ def test_wco_dark_mode_and_css_variables_clean():
         "web/styles/tokens.css",
         "web/styles/layout.css",
         "moltskin/plugins/ai_web/web/js/ws-ai-web.js",
+        "moltskin/plugins/scraper/web/js/ws-scraper-state.js",
+        "moltskin/plugins/scraper/web/js/ws-scraper-composer.js",
+        "moltskin/plugins/scraper/web/js/ws-scraper-results.js",
+        "moltskin/plugins/scraper/web/js/ws-scraper-cli-market.js",
         "moltskin/plugins/scraper/web/js/ws-scraper.js",
         "moltskin/plugins/scraper/web/partials/page-cli.html",
     ):
