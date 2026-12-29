@@ -89,7 +89,9 @@ function buildChromiumArgs(build, profileDir, fp, options, proxyServer) {
   }
 
   if (fp.chromium_user_agent) {
-    args.push(`--user-agent=${fp.chromium_user_agent}`);
+    const major = build.version.split(".")[0] || "159";
+    const syncedUa = String(fp.chromium_user_agent).replace(/\bChrome\/\d+\.0\.0\.0\b/g, `Chrome/${major}.0.0.0`);
+    args.push(`--user-agent=${syncedUa}`);
   }
   if (fp.chromium_platform && caps.has("moltskin-platform")) {
     args.push(`--moltskin-platform=${fp.chromium_platform}`);
@@ -125,11 +127,16 @@ function buildChromiumArgs(build, profileDir, fp, options, proxyServer) {
   if (options.restrictLocalFonts && caps.has("moltskin-disable-local-font-access")) {
     args.push("--moltskin-disable-local-font-access");
   }
+  const blinkParts = [];
   if (targetOs === "android" || targetOs === "ios") {
     args.push("--touch-events=enabled", "--enable-viewport");
-    args.push("--blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1");
-  } else if (options.blockImages) {
-    args.push("--blink-settings=imagesEnabled=false");
+    blinkParts.push("primaryPointerType=2", "availablePointerTypes=2", "primaryHoverType=1", "availableHoverTypes=1");
+  }
+  if (options.blockImages) {
+    blinkParts.push("imagesEnabled=false");
+  }
+  if (blinkParts.length > 0) {
+    args.push(`--blink-settings=${blinkParts.join(",")}`);
   }
 
   if (fp.chromium_webgl && caps.has("moltskin-webgl-info")) {
@@ -168,8 +175,14 @@ function buildChromiumArgs(build, profileDir, fp, options, proxyServer) {
         }
       }
     }
-  } else if (crossOs && targetOs === "linux" && caps.has("moltskin-webgl-gpu-families")) {
-    args.push("--moltskin-webgl-profile=linux-mesa");
+  } else if (crossOs && targetOs === "linux") {
+    if (caps.has("moltskin-webgl-info")) {
+      args.push("--moltskin-webgl-vendor=Mesa");
+      args.push("--moltskin-webgl-renderer=Mesa Intel(R) UHD Graphics 770 (ADL-S GT1)");
+    }
+    if (caps.has("moltskin-webgl-gpu-families")) {
+      args.push("--moltskin-webgl-profile=linux-mesa");
+    }
   }
 
   if (fp.chromium_hardware_concurrency && caps.has("moltskin-hardware-profile")) {
@@ -330,7 +343,11 @@ export class MoltskinBrowser {
         this._bridge = null;
       }
       if (this._temporary) {
-        fs.rmSync(this.profileDir, { recursive: true, force: true });
+        try {
+          fs.rmSync(this.profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 120 });
+        } catch {
+          // ignore Windows EBUSY leftover lock on temp dir
+        }
       }
     }
   }

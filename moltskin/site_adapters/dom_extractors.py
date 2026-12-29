@@ -95,11 +95,18 @@ def _harvest_js(lim: int, click_sel: str, link_sel: str, login_re: str) -> str:
   const clickSel = {json.dumps(click_sel)};
   const now = Date.now();
   if (clickSel) {{
-    const c = window.__mkClick;
+    let c = null;
+    try {{ c = JSON.parse(document.documentElement?.dataset?.mkClick || 'null'); }} catch (_) {{ c = null; }}
     if (!c || c.sel !== clickSel || c.url !== location.href) {{
       const b = document.querySelector(clickSel);
-      window.__mkClick = {{ sel: clickSel, url: location.href, at: now }};
-      if (b) {{ b.click(); return {{ url: location.href, title: document.title, items: [], pending: true }}; }}
+      if (b) {{
+        if (document.documentElement?.dataset) {{
+          document.documentElement.dataset.mkClick = JSON.stringify({{ sel: clickSel, url: location.href, at: now }});
+        }}
+        b.click();
+        return {{ url: location.href, title: document.title, items: [], pending: true }};
+      }}
+      return {{ url: location.href, title: document.title, items: [], pending: true }};
     }} else if (now - c.at < 1200) {{
       return {{ url: location.href, title: document.title, items: [], pending: true }};
     }}
@@ -224,6 +231,19 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
   }};
 }})()"""
 
+    if p == "youtube" and a == "video":
+        return """(() => {
+  const title = (document.querySelector('h1.ytd-watch-metadata, h1.title')?.textContent || '').replace(/\\s+/g, ' ').trim();
+  const channel = (document.querySelector('ytd-channel-name a, #owner-name a')?.textContent || '').trim();
+  const subs = (document.querySelector('#owner-sub-count')?.textContent || '').trim();
+  const info = (document.querySelector('#info-container, #info')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 120);
+  const desc = (document.querySelector('#description-inline-expander, #description')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 400);
+  const likes = (document.querySelector('like-button-view-model button')?.getAttribute('aria-label') || '').trim();
+  const vid = new URL(location.href).searchParams.get('v') || '';
+  return { url: location.href, title: title || document.title,
+    video: title ? { id: vid, title, author: channel, subscribers: subs, stats: info, likes, desc } : null };
+})()"""
+
     if p == "youtube":
         return f"""(() => {{
   const lim = {lim};
@@ -307,19 +327,6 @@ def _extractor_js(platform: str, action: str, limit: int) -> str:
   const loginWall = /login|authwall|checkpoint/i.test(location.pathname);
   return {{ url: location.href, title: document.title, login_required: loginWall, items: out }};
 }})()"""
-
-    if p == "youtube" and a == "video":
-        return """(() => {
-  const title = (document.querySelector('h1.ytd-watch-metadata, h1.title')?.textContent || '').replace(/\\s+/g, ' ').trim();
-  const channel = (document.querySelector('ytd-channel-name a, #owner-name a')?.textContent || '').trim();
-  const subs = (document.querySelector('#owner-sub-count')?.textContent || '').trim();
-  const info = (document.querySelector('#info-container, #info')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 120);
-  const desc = (document.querySelector('#description-inline-expander, #description')?.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 400);
-  const likes = (document.querySelector('like-button-view-model button')?.getAttribute('aria-label') || '').trim();
-  const vid = new URL(location.href).searchParams.get('v') || '';
-  return { url: location.href, title: title || document.title,
-    video: title ? { id: vid, title, author: channel, subscribers: subs, stats: info, likes, desc } : null };
-})()"""
 
     if p == "amazon" and a == "reviews":
         return f"""(() => {{

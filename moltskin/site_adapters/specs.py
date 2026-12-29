@@ -182,7 +182,7 @@ NO_QUERY_ACTIONS: frozenset[str] = frozenset({
     "trending", "top", "hot", "home", "feed", "explore", "new", "ask", "show",
     "discover", "bestsellers", "new_releases", "deals", "live_recommend", "trending_hashtags",
     "trending_songs", "trending_creators", "trending_videos", "top_ads", "shop_hot", "recommended_reels",
-    "shorts_feed", "trending_music", "trending_gaming", "home", "subscriptions", "liked", "watch_later",
+    "shorts_feed", "trending_music", "trending_gaming", "subscriptions", "liked", "watch_later",
     "watch", "reels_feed", "live_now",
 })
 OPTIONAL_QUERY_ACTIONS: frozenset[tuple[str, str]] = frozenset({

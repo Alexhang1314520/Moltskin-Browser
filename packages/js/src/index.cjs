@@ -36,4 +36,36 @@ module.exports = {
     const m = await loadEsm();
     return m.resolveProxy(proxyUrl);
   },
+  async defaultDataDir() {
+    const m = await loadEsm();
+    return m.defaultDataDir();
+  },
+  async kernelsDir() {
+    const m = await loadEsm();
+    return m.kernelsDir();
+  },
+  async loadCatalog() {
+    const m = await loadEsm();
+    return m.loadCatalog();
+  },
+  async platformKey() {
+    const m = await loadEsm();
+    return m.platformKey();
+  },
+  async probeCapabilities(binaryPath) {
+    const m = await loadEsm();
+    return m.probeCapabilities(binaryPath);
+  },
+  async recommendedKernelVersion() {
+    const m = await loadEsm();
+    return m.recommendedKernelVersion();
+  },
+  async loadOrCreateFingerprint(profileDir, options) {
+    const m = await loadEsm();
+    return m.loadOrCreateFingerprint(profileDir, options);
+  },
+  async getClasses() {
+    const m = await loadEsm();
+    return { MoltskinBrowser: m.MoltskinBrowser, ProxyBridge: m.ProxyBridge };
+  },
 };

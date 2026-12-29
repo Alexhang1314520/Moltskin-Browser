@@ -248,35 +248,41 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
         if a == "company":
             return q if q.startswith("http") else f"https://www.linkedin.com/company/{q.strip('/')}/"
     elif p == "reddit":
+        def _clean_sub(raw_q: str) -> str:
+            return re.sub(r"^/?r/", "", (raw_q or "").strip(), flags=re.IGNORECASE).strip("/")
+
+        def _clean_user(raw_q: str) -> str:
+            return re.sub(r"^/?u/", "", (raw_q or "").strip(), flags=re.IGNORECASE).strip("/")
+
         if a == "search":
             return f"https://www.reddit.com/search/?q={enc}"
         if a == "hot":
-            sub = q.lstrip("r/").strip()
+            sub = _clean_sub(q)
             return f"https://www.reddit.com/r/{sub}/hot/" if sub else "https://www.reddit.com/hot/"
         if a == "new":
-            sub = q.lstrip("r/").strip()
+            sub = _clean_sub(q)
             return f"https://www.reddit.com/r/{sub}/new/" if sub else "https://www.reddit.com/new/"
         if a == "top":
-            sub = q.lstrip("r/").strip()
+            sub = _clean_sub(q)
             return f"https://www.reddit.com/r/{sub}/top/?t=week" if sub else "https://www.reddit.com/top/?t=week"
         if a in ("post", "comments"):
             return q if q.startswith("http") else f"https://www.reddit.com/comments/{q.strip('/')}/"
         if a == "popular":
             return "https://www.reddit.com/r/popular/"
         if a == "rising":
-            sub = q.lstrip("r/").strip()
+            sub = _clean_sub(q)
             return f"https://www.reddit.com/r/{sub}/rising/" if sub else "https://www.reddit.com/rising/"
         if a == "controversial":
-            sub = q.lstrip("r/").strip()
+            sub = _clean_sub(q)
             return f"https://www.reddit.com/r/{sub}/controversial/?t=week" if sub else "https://www.reddit.com/controversial/?t=week"
         if a in ("user_posts", "user_about"):
-            u = q.lstrip("u/").lstrip("/").strip("/")
+            u = _clean_user(q)
             return f"https://www.reddit.com/user/{u}/submitted/" if a == "user_posts" else f"https://www.reddit.com/user/{u}/"
         if a == "user_comments":
-            u = q.lstrip("u/").lstrip("/").strip("/")
+            u = _clean_user(q)
             return f"https://www.reddit.com/user/{u}/comments/"
         if a in ("subreddit_info", "subreddit_rules"):
-            sub = q.lstrip("r/").strip()
+            sub = _clean_sub(q)
             return f"https://www.reddit.com/r/{sub}/"
         if a == "search_subreddits":
             return f"https://www.reddit.com/search/?q={enc}&type=sr"
@@ -289,7 +295,7 @@ def build_site_url(platform: str, action: str, query: str = "") -> str:
         if a == "domain":
             return f"https://www.reddit.com/domain/{q.strip('/')}/"
         if a == "user":
-            u = q.lstrip("u/").lstrip("/").strip("/")
+            u = _clean_user(q)
             return q if q.startswith("http") else f"https://www.reddit.com/user/{u}/"
     elif p == "github":
         if a == "search":

@@ -89,6 +89,8 @@ export function probeCapabilities(binaryPath) {
 function resolveExecutablePath(p) {
   const abs = path.resolve(String(p).replace(/^~(?=$|[\\/])/, os.homedir()));
   if (process.platform === "darwin" && abs.endsWith(".app")) {
+    const branded = path.join(abs, "Contents", "MacOS", "Moltskin Browser");
+    if (fs.existsSync(branded)) return branded;
     return path.join(abs, "Contents", "MacOS", "Chromium");
   }
   return abs;
@@ -101,6 +103,7 @@ function candidateSystemBinaries() {
 
   if (process.platform === "darwin") {
     out.push(
+      "/Applications/Moltskin.app/Contents/Resources/Moltskin Browser.app/Contents/MacOS/Moltskin Browser",
       "/Applications/Moltskin.app/Contents/Resources/Moltskin Browser.app/Contents/MacOS/Chromium",
       path.join(os.homedir(), "chromium-baseline", "src", "out", "Moltskin", "Chromium.app", "Contents", "MacOS", "Chromium"),
     );
@@ -109,6 +112,7 @@ function candidateSystemBinaries() {
     out.push(
       path.join(localApp, "Programs", "Moltskin", "Browser", "chrome.exe"),
       path.join(localApp, "Moltskin", "Browser", "chrome.exe"),
+      path.join(localApp, "Moltskin", "Chromium", "chrome.exe"),
     );
   } else {
     out.push(
@@ -124,6 +128,7 @@ function findBinaryInDir(dir) {
   const relCandidates =
     process.platform === "darwin"
       ? [
+          path.join("Moltskin Browser.app", "Contents", "MacOS", "Moltskin Browser"),
           path.join("Moltskin Browser.app", "Contents", "MacOS", "Chromium"),
           path.join("Chromium.app", "Contents", "MacOS", "Chromium"),
         ]

@@ -1047,7 +1047,7 @@ class MoltskinBrowserSession:
         if os_family and os_family != "auto":
             create_kwargs["os_family"] = os_family
         if kernel:
-            create_kwargs["chromium_kernel_version"] = kernel
+            create_kwargs["chromium_version"] = kernel
         clean_proxy = (proxy or "").strip()
         if proxy_id:
             create_kwargs["proxy_id"] = proxy_id
@@ -1135,7 +1135,7 @@ class MoltskinBrowserSession:
             if os_family and os_family != "auto":
                 create_kwargs["os_family"] = os_family
             if kernel:
-                create_kwargs["chromium_kernel_version"] = kernel
+                create_kwargs["chromium_version"] = kernel
             clean_proxy = (proxy or "").strip()
             if clean_proxy:
                 if clean_proxy.startswith("px_"):
@@ -1372,7 +1372,13 @@ class MoltskinBrowserSession:
                 lines.append(" ".join(parts))
 
         if self._ref_store is not None and self.active_target_id:
-            self._ref_store.select_target(pid, self.active_target_id, refs=self._refs, url=url)
+            self._ref_store.select_target(
+                pid,
+                self.active_target_id,
+                refs=self._refs,
+                url=url,
+                session_key=self._session_key,
+            )
 
         if include_text and data.get("text"):
             body = str(data["text"]).strip()
@@ -1579,10 +1585,11 @@ class MoltskinBrowserSession:
                     target_id=self.active_target_id,
                     isolated=True,
                 )
-                if isinstance(dom_hint, str) and dom_hint and _is_cli_publish_hint(dom_hint):
+                dom_hint_val = dom_hint.get("result") if isinstance(dom_hint, dict) else dom_hint
+                if isinstance(dom_hint_val, str) and dom_hint_val and _is_cli_publish_hint(dom_hint_val):
                     raise BrowserCLIError(
                         "PUBLISH_BLOCKED_DRAFT_ONLY",
-                        f"Draft-only safety lock blocked clicking publish/high-impact button ({dom_hint!r}). "
+                        f"Draft-only safety lock blocked clicking publish/high-impact button ({dom_hint_val!r}). "
                         "Save as draft instead, or remove --draft-only after human review.",
                         transient=False,
                     )
@@ -2499,7 +2506,7 @@ def execute_steps(
                 session.scroll(
                     delta_y=dy,
                     delta_x=dx,
-                    selector=target or None,
+                    target=target or None,
                     x=float(step["x"]) if step.get("x") is not None else None,
                     y=float(step["y"]) if step.get("y") is not None else None,
                     humanize=step_mode,
@@ -2653,6 +2660,7 @@ def _write_cli_wrapper(bin_path: Path, module_name: str) -> None:
     if sys.platform == "win32":
         wrapper = (
             "@echo off\r\n"
+            "chcp 65001 >nul\r\n"
             f'set "PYTHONPATH={ROOT};%PYTHONPATH%"\r\n'
             f'"{py_exec}" -m {module_name} %*\r\n'
         )
@@ -3028,7 +3036,7 @@ def install_mcp_configs(
             cleaned = re.sub(r"(?ms)^\[mcp_servers\.moltskin\.env\]\s*\n.*?(?=^\[|\Z)", "", existing)
             section_re = re.compile(r"(?ms)^\[mcp_servers\.moltskin\]\s*\n.*?(?=^\[|\Z)")
             if section_re.search(cleaned):
-                updated = section_re.sub(block + "\n", cleaned, count=1)
+                updated = section_re.sub(lambda _m: block + "\n", cleaned, count=1)
             else:
                 updated = cleaned.rstrip() + ("\n\n" if cleaned.strip() else "") + block
             cfg_path.write_text(updated, encoding="utf-8")
@@ -3648,7 +3656,7 @@ def _mint_cli_mcp_tokens(
     scopes = _scopes_for_mcp_toolset(toolset)
     minted: dict[str, str] = {}
     try:
-        with MoltskinClient(base_url=base_url, token=token, timeout=3.0) as client:
+        with MoltskinClient(base_url=base_url, token=token, timeout=3.0, agent_source="") as client:
             for aid in agent_ids:
                 res = client._request(
                     "POST",

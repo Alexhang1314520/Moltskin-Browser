@@ -168,7 +168,7 @@ def test_use_profile_existing_and_autocreate() -> None:
     assert client.last_launch_background is True
     assert ("create_profile", {
         "name": "shop-eu",
-        "chromium_kernel_version": "158.0.8127.88",
+        "chromium_version": "158.0.8127.88",
         "proxy_text": "socks5://127.0.0.1:1080",
     }) in client.calls
 

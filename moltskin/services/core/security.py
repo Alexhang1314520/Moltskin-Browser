@@ -736,6 +736,7 @@ def required_scope_for_request(method: str, path: str) -> str:
         _path_matches_prefix(path, prefix)
         for prefix in (
             "/api/v1/profiles",
+            "/api/v1/chromium/fingerprint-preset",
             "/api/v1/social-ops",
             "/api/v1/sales-ops",
             "/api/v1/schedules",

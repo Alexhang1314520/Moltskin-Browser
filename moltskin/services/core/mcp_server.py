@@ -145,7 +145,7 @@ def _probe_live_service(base_url: str, token: str) -> bool:
             return res.status_code == 200
         except Exception:  # noqa: BLE001
             return False
-    challenge = secrets.token_hex(12)
+    challenge = secrets.token_hex(16)
     try:
         res = httpx.get(
             f"{base_url}/api/v1/health",
@@ -743,7 +743,8 @@ def launch_profile(profile_id: str) -> dict[str, Any]:
         while time.monotonic() < deadline:
             time.sleep(0.35)
             st = _request("GET", f"/profiles/{profile_id}/status")
-            if st.get("running"):
+            st_state = str(st.get("state") or st.get("status") or "").lower()
+            if st_state == "running" or (not st_state and bool(st.get("running"))):
                 return st
         raise
 
@@ -1116,7 +1117,8 @@ def _resolve_profile_id(
             while time.monotonic() < deadline:
                 time.sleep(0.35)
                 st = _request("GET", f"/profiles/{pid_wait}/status")
-                if st.get("running"):
+                st_state = str(st.get("state") or st.get("status") or "").lower()
+                if st_state == "running" or (not st_state and bool(st.get("running"))):
                     _DEFAULT_PROFILE_CACHE["default"] = pid_wait
                     return pid_wait
         raise
@@ -1125,6 +1127,27 @@ def _resolve_profile_id(
         raise ToolError("[DEFAULT_BROWSER_UNAVAILABLE] Unable to resolve Default Main Browser.")
     _DEFAULT_PROFILE_CACHE["default"] = pid
     return pid
+
+
+def _request_resolved_profile(
+    profile_id: str,
+    pid: str,
+    method: str,
+    subpath: str,
+    *,
+    auto_launch: bool = True,
+    **kwargs: Any,
+) -> tuple[str, Any]:
+    """Execute a request for an already-resolved ``pid`` with Default Main Browser ``[NOT_RUNNING]`` recovery."""
+    is_default = not str(profile_id or "").strip()
+    try:
+        return pid, _request(method, f"/profiles/{pid}{subpath}", **kwargs)
+    except ToolError as exc:
+        if is_default and auto_launch and "[NOT_RUNNING]" in str(exc):
+            _DEFAULT_PROFILE_CACHE.pop("default", None)
+            pid2 = _resolve_profile_id("", auto_launch=True, prefer_readonly_probe=False)
+            return pid2, _request(method, f"/profiles/{pid2}{subpath}", **kwargs)
+        raise
 
 
 def _request_for_profile(
@@ -1137,16 +1160,8 @@ def _request_for_profile(
     **kwargs: Any,
 ) -> tuple[str, Any]:
     """Execute a profile-scoped request, auto-launching Default Main Browser if cached default stopped."""
-    is_default = not str(profile_id or "").strip()
     pid = _resolve_profile_id(profile_id, auto_launch=auto_launch, prefer_readonly_probe=prefer_readonly_probe)
-    try:
-        return pid, _request(method, f"/profiles/{pid}{subpath}", **kwargs)
-    except ToolError as exc:
-        if is_default and auto_launch and "[NOT_RUNNING]" in str(exc):
-            _DEFAULT_PROFILE_CACHE.pop("default", None)
-            pid = _resolve_profile_id("", auto_launch=True, prefer_readonly_probe=False)
-            return pid, _request(method, f"/profiles/{pid}{subpath}", **kwargs)
-        raise
+    return _request_resolved_profile(profile_id, pid, method, subpath, auto_launch=auto_launch, **kwargs)
 
 
 @mcp.tool(annotations=_RO)
@@ -1311,9 +1326,11 @@ def wait_for_page(
     """
     pid = _resolve_profile_id(profile_id, auto_launch=True, prefer_readonly_probe=True)
     sel, eff_tid = _resolve_mcp_selector(pid, selector, target_id)
-    return _request(
+    _, data = _request_resolved_profile(
+        profile_id,
+        pid,
         "POST",
-        f"/profiles/{pid}/pages/wait",
+        "/pages/wait",
         json={
             "selector": sel,
             "text": text,
@@ -1323,6 +1340,7 @@ def wait_for_page(
             "target_id": eff_tid,
         },
     )
+    return data
 
 
 @mcp.tool(annotations=_RO_NET)
@@ -1441,11 +1459,14 @@ def click_page(
         payload["dialog"] = dialog
         if prompt_text:
             payload["prompt_text"] = prompt_text
-    return _request(
+    _, data = _request_resolved_profile(
+        profile_id,
+        pid,
         "POST",
-        f"/profiles/{pid}/pages/click",
+        "/pages/click",
         json=_mcp_input_payload(payload, humanize=humanize, input_mode=input_mode),
     )
+    return data
 
 
 @mcp.tool(annotations=_WRITE)
@@ -1479,15 +1500,18 @@ def hover_page(
     """Glide the cursor onto an element (`@N`, `CSS`, or `text=...`) or `(x, y)` (omit `profile_id` for Default Main Browser)."""
     pid = _resolve_profile_id(profile_id)
     sel, eff_tid = _resolve_mcp_selector(pid, selector, target_id)
-    return _request(
+    _, data = _request_resolved_profile(
+        profile_id,
+        pid,
         "POST",
-        f"/profiles/{pid}/pages/hover",
+        "/pages/hover",
         json=_mcp_input_payload(
             {"selector": sel or None, "x": x, "y": y, "target_id": eff_tid, "speed": speed},
             humanize=humanize,
             input_mode=input_mode,
         ),
     )
+    return data
 
 
 @mcp.tool(annotations=_WRITE)
@@ -1508,9 +1532,11 @@ def drag_page(
     pid = _resolve_profile_id(profile_id)
     src_sel, eff_tid = _resolve_mcp_selector(pid, source_selector, target_id)
     tgt_sel, eff_tid = _resolve_mcp_selector(pid, target_selector, eff_tid)
-    return _request(
+    _, data = _request_resolved_profile(
+        profile_id,
+        pid,
         "POST",
-        f"/profiles/{pid}/pages/drag",
+        "/pages/drag",
         json=_mcp_input_payload(
             {
                 "source_selector": src_sel or None,
@@ -1526,6 +1552,7 @@ def drag_page(
             input_mode=input_mode,
         ),
     )
+    return data
 
 
 @mcp.tool(annotations=_WRITE)
@@ -1544,9 +1571,11 @@ def scroll_page(
     """Scroll the page or inner scroll container (`@N`/CSS; `delta_y > 0` scrolls down)."""
     pid = _resolve_profile_id(profile_id)
     sel, eff_tid = _resolve_mcp_selector(pid, selector, target_id)
-    return _request(
+    _, data = _request_resolved_profile(
+        profile_id,
+        pid,
         "POST",
-        f"/profiles/{pid}/pages/scroll",
+        "/pages/scroll",
         json=_mcp_input_payload(
             {
                 "delta_x": delta_x,
@@ -1561,6 +1590,7 @@ def scroll_page(
             input_mode=input_mode,
         ),
     )
+    return data
 
 
 @mcp.tool(annotations=_WRITE)
@@ -1594,11 +1624,14 @@ def fill_page(
         payload["dialog"] = dialog
         if prompt_text:
             payload["prompt_text"] = prompt_text
-    return _request(
+    _, data = _request_resolved_profile(
+        profile_id,
+        pid,
         "POST",
-        f"/profiles/{pid}/pages/fill",
+        "/pages/fill",
         json=_mcp_input_payload(payload, humanize=humanize, input_mode=input_mode),
     )
+    return data
 
 
 @mcp.tool(annotations=_WRITE)
@@ -1768,7 +1801,8 @@ def download_click(
     }
     if eff_timeout > 150.0:
         req_kwargs["timeout"] = max(180.0, eff_timeout + 30.0)
-    return _request("POST", f"/profiles/{pid}/pages/download", **req_kwargs)
+    _, data = _request_resolved_profile(profile_id, pid, "POST", "/pages/download", **req_kwargs)
+    return data
 
 
 @mcp.tool(annotations=_WRITE)
@@ -2022,9 +2056,11 @@ def paste_as_human(
         raise ToolError("[EMPTY_TEXT] paste_as_human requires non-empty text.")
     pid = _resolve_profile_id(profile_id)
     sel, eff_tid = _resolve_mcp_selector(pid, selector, target_id)
-    return _request(
+    _, data = _request_resolved_profile(
+        profile_id,
+        pid,
         "POST",
-        f"/profiles/{pid}/paste-human",
+        "/paste-human",
         json={
             "text": text,
             "selector": sel,
@@ -2034,6 +2070,7 @@ def paste_as_human(
             "speed": speed,
         },
     )
+    return data
 
 
 @mcp.tool()
@@ -2214,11 +2251,14 @@ def upload_file_to_page(
     """
     pid = _resolve_profile_id(profile_id)
     sel, eff_tid = _resolve_mcp_selector(pid, selector, target_id)
-    return _request(
+    _, data = _request_resolved_profile(
+        profile_id,
+        pid,
         "POST",
-        f"/profiles/{pid}/pages/upload",
+        "/pages/upload",
         json={"files": file_paths, "selector": sel or "input[type='file']", "target_id": eff_tid},
     )
+    return data
 
 
 @mcp.tool()
@@ -2551,9 +2591,9 @@ def main(argv: list[str] | None = None) -> None:
     else:
         apply_toolset_filter(mcp, args.toolset)
     if args.transport in ("streamable-http", "sse"):
-        mcp.settings.host = args.host
-        mcp.settings.port = int(args.port)
-    mcp.run(transport=args.transport)
+        mcp.run(transport=args.transport, host=args.host, port=int(args.port))
+    else:
+        mcp.run(transport=args.transport)
 
 
 if __name__ == "__main__":

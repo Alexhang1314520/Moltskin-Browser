@@ -588,7 +588,7 @@ def _parse_network_json(
         for cap in captures:
             _walk_tweets(cap.get("data"))
 
-    elif platform == "youtube":
+    elif platform == "youtube" and action != "comments":
         def _walk_yt(obj: Any) -> None:
             if len(items) >= lim:
                 return

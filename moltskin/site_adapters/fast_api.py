@@ -115,13 +115,16 @@ def _try_direct_fast_path(
                     num = num * 64 + alphabet.index(ch)
                 out = {"shortcode": raw, "media_id": str(num)}
             else:
-                if not raw.isdigit():
+                media_num_str = raw.split("_", 1)[0]
+                if not media_num_str.isdigit():
                     raise ValueError("id_to_shortcode expects a numeric Instagram media ID.")
-                num, code = int(raw.split("_")[0]), ""
+                num, code = int(media_num_str), ""
+                if num == 0:
+                    code = alphabet[0]
                 while num:
                     num, rem = divmod(num, 64)
                     code = alphabet[rem] + code
-                out = {"media_id": raw.split("_")[0], "shortcode": code}
+                out = {"media_id": media_num_str, "shortcode": code}
             return {
                 "platform": "instagram", "action": a, "query": q, "mode": "local_compute",
                 "elapsed_ms": int((time.monotonic() - t0) * 1000),

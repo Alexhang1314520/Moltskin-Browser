@@ -130,7 +130,7 @@ def _resolve_default_connection(
 
 def detect_caller_agent(explicit: str | None = None) -> str:
     """Auto-detect which external AI agent (Antigravity / Claude / Codex / Cursor / Windsurf / OpenClaw) is driving Moltskin."""
-    raw = (explicit or os.environ.get("MOLTSKIN_AGENT_CLIENT") or "").strip().lower()
+    raw = (explicit or os.environ.get("MOLTSKIN_AGENT") or os.environ.get("MOLTSKIN_AGENT_CLIENT") or "").strip().lower()
     if raw:
         return raw
     if os.environ.get("ANTIGRAVITY_AGENT") or os.environ.get("GEMINI_CLI"):
@@ -261,6 +261,9 @@ class MoltskinClient:
         legacy_proxy = extra.pop("proxy_url", None)
         if not proxy_text and isinstance(legacy_proxy, str) and legacy_proxy.strip():
             proxy_text = legacy_proxy.strip()
+        legacy_kernel = extra.pop("chromium_kernel_version", None)
+        if legacy_kernel and not extra.get("chromium_version"):
+            extra["chromium_version"] = legacy_kernel
         body: dict[str, Any] = {
             "name": name,
             "engine": "chromium",
@@ -449,7 +452,7 @@ class MoltskinClient:
 
     def export_cookies(self, profile_id: str, format: str = "json") -> str:
         response = self._client.get(f"/profiles/{profile_id}/cookies/export", params={"format": format})
-        response.raise_for_status()
+        self._check_api_response(response)
         return response.text
 
     def copy_cookies(self, profile_id: str, source_id: str, mode: str = "merge") -> dict[str, Any]:
@@ -499,16 +502,14 @@ class MoltskinClient:
         response = self._client.get(
             "/backup", params={"include_profiles": "true" if include_profiles else "false"}
         )
-        response.raise_for_status()
+        self._check_api_response(response)
         return response.content
 
     def restore_backup(self, archive: bytes) -> dict[str, Any]:
         response = self._client.post(
             "/backup/restore", files={"file": ("backup.zip", archive, "application/zip")}
         )
-        if response.status_code >= 400:
-            error = response.json().get("error", {})
-            raise MoltskinError(error.get("code", "HTTP_ERROR"), error.get("message", response.text))
+        self._check_api_response(response)
         return response.json()["data"]
 
     # Schedules ---------------------------------------------------------------
@@ -707,7 +708,7 @@ class MoltskinClient:
 
     def export_profiles(self) -> dict[str, Any]:
         response = self._client.get("/export/profiles")
-        response.raise_for_status()
+        self._check_api_response(response)
         return response.json()
 
     def import_profiles(self, profiles: list[dict[str, Any]] | dict[str, Any]) -> dict[str, Any]:
