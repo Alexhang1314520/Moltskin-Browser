@@ -1,0 +1,412 @@
+"""Target proxy probing (direct and relay-bridge fallback) and SQLite persistence."""
+
+from __future__ import annotations
+
+import time
+from typing import Any
+
+import httpx
+
+from .. import db, geoip, proxy_settings
+from ..proxy_bridge import ProxyBridge
+from ..proxy_settings import normalize_host
+from ..secret_store import decrypt
+from .intel import _enrich_with_local_geo, _parse_probe_response, _probe_urls_for_channel
+from .routing import _facade, _proxy_url, _system_proxy_url
+
+
+def _is_proxy_auth_error(exc_or_text: Any) -> bool:
+    text = str(exc_or_text or "").lower()
+    return any(
+        needle in text
+        for needle in (
+            "invalid username/password",
+            "407",
+            "proxy authentication required",
+            "认证失败",
+            "不支持所选认证方式",
+            "凭据过长",
+        )
+    )
+
+
+def _is_proxy_connect_error(exc: Exception) -> bool:
+    if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, ConnectionRefusedError, ConnectionResetError)):
+        return True
+    if isinstance(exc, httpx.ProxyError) and not _is_proxy_auth_error(exc):
+        text = str(exc).lower()
+        return any(
+            needle in text
+            for needle in (
+                "connection refused",
+                "errno 61",
+                "10061",
+                "timed out",
+                "reset by peer",
+                "network is unreachable",
+                "host is unreachable",
+            )
+        )
+    text = str(exc).lower()
+    return any(
+        needle in text
+        for needle in (
+            "connection refused",
+            "errno 61",
+            "10061",
+            "errno 51",
+            "errno 65",
+            "errno 54",
+            "reset by peer",
+            "timed out",
+        )
+    )
+
+
+def _friendly_proxy_error(
+    raw_error: str | None,
+    *,
+    relay_mode: str,
+    sys_proxy: str | None,
+    tried_relay: bool,
+    can_relay: bool,
+) -> str:
+    msg = (raw_error or "代理探测失败").strip()
+    low = msg.lower()
+    if _is_proxy_auth_error(msg):
+        suffix = "（已通过系统代理中转连上目标节点）" if tried_relay else ""
+        if "认证失败" in msg:
+            return f"{msg}{suffix}"
+        return f"代理账号或密码验证失败{suffix}：{msg}"
+    if any(k in low for k in ("connection refused", "errno 61", "10061")):
+        if relay_mode == "off" and sys_proxy and can_relay:
+            return (
+                f"{msg}（目标端口未开放或该海外代理禁止国内直连；检测到本机系统代理 "
+                f"{proxy_settings.redact_proxy_url(sys_proxy)}，可在「设置 → 代理与安全」开启「使用系统代理连接代理」）"
+            )
+        if not tried_relay and not sys_proxy:
+            return (
+                f"{msg}（目标端口未开放，或该海外代理禁止国内直连；"
+                "若使用海外住宅/静态代理，请先开启本机代理软件的系统代理或 TUN 模式后重试）"
+            )
+    return msg
+
+
+def _probe_via_direct_client(
+    proxy_url: str,
+    probe_urls: list[str],
+    *,
+    connect_timeout: float = 12.0,
+) -> tuple[dict[str, Any] | None, int | None, str | None, bool, bool]:
+    """Return ``(parsed, latency_ms, last_error, is_auth_err, is_connect_err)``."""
+    httpx_mod = _facade("httpx", httpx)
+    parse_fn = _facade("_parse_probe_response", _parse_probe_response)
+    parsed: dict[str, Any] | None = None
+    last_error: str | None = None
+    latency_ms: int | None = None
+    is_auth_err = False
+    is_connect_err = False
+    timeout = httpx_mod.Timeout(12.0, connect=connect_timeout)
+    try:
+        with httpx_mod.Client(
+            proxy=proxy_url,
+            timeout=timeout,
+            trust_env=False,
+            follow_redirects=True,
+            headers={"Accept": "application/json", "User-Agent": "curl/8.7.1"},
+        ) as client:
+            for url in probe_urls:
+                started = time.perf_counter()
+                try:
+                    resp = client.get(url)
+                    resp.raise_for_status()
+                    parsed = parse_fn(resp)
+                    latency_ms = int((time.perf_counter() - started) * 1000)
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    last_error = str(exc)
+                    if _is_proxy_auth_error(exc):
+                        is_auth_err = True
+                        break
+                    if _is_proxy_connect_error(exc):
+                        is_connect_err = True
+                        break
+    except Exception as exc:  # noqa: BLE001
+        last_error = str(exc)
+        is_auth_err = _is_proxy_auth_error(exc)
+        is_connect_err = (not is_auth_err) and _is_proxy_connect_error(exc)
+    return parsed, latency_ms, last_error, is_auth_err, is_connect_err
+
+
+def _probe_via_relay_bridge(
+    proxy_cfg: dict[str, Any],
+    probe_urls: list[str],
+    *,
+    relay_url: str,
+    allow_local_relay: bool = False,
+) -> tuple[dict[str, Any] | None, int | None, str | None, bool]:
+    """Probe target proxy chained through ``relay_url`` via an ephemeral ProxyBridge.
+
+    Returns ``(parsed, latency_ms, last_error, relay_hop_failed)``.
+    """
+    httpx_mod = _facade("httpx", httpx)
+    bridge_cls = _facade("ProxyBridge", ProxyBridge)
+    parse_fn = _facade("_parse_probe_response", _parse_probe_response)
+    bridge = bridge_cls(
+        proxy_cfg,
+        relay_mode="always",
+        relay_url=relay_url,
+        allow_local_relay=allow_local_relay,
+    )
+    parsed: dict[str, Any] | None = None
+    last_error: str | None = None
+    latency_ms: int | None = None
+    relay_hop_failed = False
+    try:
+        bridge.start()
+        with httpx_mod.Client(
+            proxy=bridge.url,
+            timeout=12.0,
+            trust_env=False,
+            follow_redirects=True,
+            headers={"Accept": "application/json", "User-Agent": "curl/8.7.1"},
+        ) as client:
+            for url in probe_urls:
+                bridge.last_error = None
+                started = time.perf_counter()
+                try:
+                    resp = client.get(url)
+                    resp.raise_for_status()
+                    parsed = parse_fn(resp)
+                    latency_ms = int((time.perf_counter() - started) * 1000)
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    bridge_err = bridge.last_error
+                    last_error = bridge_err or str(exc)
+                    if bridge_err and bridge_err.startswith("连接系统代理"):
+                        relay_hop_failed = True
+                        break
+                    if _is_proxy_auth_error(last_error) or (
+                        bridge_err and ("系统代理拒绝" in bridge_err or "连接上游代理失败" in bridge_err)
+                    ):
+                        break
+    except Exception as exc:  # noqa: BLE001
+        last_error = bridge.last_error or str(exc)
+        if last_error.startswith("连接系统代理"):
+            relay_hop_failed = True
+    finally:
+        bridge.close()
+    return parsed, latency_ms, last_error, relay_hop_failed
+
+
+def check_proxy(
+    protocol: str,
+    host: str,
+    port: int,
+    username: str | None = None,
+    password: str | None = None,
+    *,
+    channel: str | None = None,
+    relay_mode: str | None = None,
+    relay_url: str | None = None,
+    allow_local_relay: bool = False,
+) -> dict[str, Any]:
+    failed: dict[str, Any] = {
+        "status": "failed",
+        "exit_ip": None,
+        "country": None,
+        "region": None,
+        "city": None,
+        "timezone": None,
+        "locale": None,
+        "latitude": None,
+        "longitude": None,
+        "latency_ms": None,
+        "via_system_proxy": False,
+        "system_proxy": None,
+        "error": None,
+    }
+    proxy_url_fn = _facade("_proxy_url", _proxy_url)
+    sys_proxy_fn = _facade("_system_proxy_url", _system_proxy_url)
+    urls_fn = _facade("_probe_urls_for_channel", _probe_urls_for_channel)
+    direct_fn = _facade("_probe_via_direct_client", _probe_via_direct_client)
+    relay_fn = _facade("_probe_via_relay_bridge", _probe_via_relay_bridge)
+    enrich_fn = _facade("_enrich_with_local_geo", _enrich_with_local_geo)
+
+    try:
+        plain_password = decrypt(password)
+        proxy_url = proxy_url_fn(protocol, host, int(port), username or None, plain_password)
+        clean_host = normalize_host(host)
+        scheme = (protocol or "http").strip().lower()
+        if scheme == "socks5h":
+            scheme = "socks5"
+        preproxy_port = proxy_settings.socks5_preproxy_port(scheme, clean_host)
+    except ValueError as exc:
+        failed["error"] = str(exc)
+        return failed
+
+    relay_source = "none"
+    if preproxy_port is not None:
+        eff_relay_mode = "always"
+        sys_proxy = f"http://127.0.0.1:{preproxy_port}"
+        can_relay = True
+        allow_local_relay = True
+    else:
+        eff_relay_mode = proxy_settings.normalize_relay_mode(
+            relay_mode if relay_mode is not None else db.get_setting("proxy_relay_mode", "auto"),
+            default="auto",
+        )
+        custom_relay = None if relay_url is not None else proxy_settings.configured_relay_url()
+        sys_proxy = relay_url if relay_url is not None else (custom_relay or sys_proxy_fn())
+        relay_source = "custom" if (relay_url is None and custom_relay) else ("system" if sys_proxy else "none")
+        can_relay = proxy_settings.can_relay_target(
+            clean_host, int(port), sys_proxy, allow_local=allow_local_relay
+        )
+    proxy_cfg = {
+        "protocol": scheme,
+        "host": clean_host,
+        "port": int(port),
+        "username": username or None,
+        "password": plain_password,
+    }
+
+    probe_urls = urls_fn(channel)
+    parsed: dict[str, Any] | None = None
+    last_error: str | None = None
+    latency_ms: int | None = None
+    via_system_proxy = False
+    tried_relay = False
+
+    if eff_relay_mode == "always" and can_relay and sys_proxy:
+        tried_relay = True
+        parsed, latency_ms, last_error, _ = relay_fn(
+            proxy_cfg, probe_urls, relay_url=sys_proxy, allow_local_relay=allow_local_relay
+        )
+        if parsed is not None:
+            via_system_proxy = True
+            proxy_settings.mark_relay_hint(clean_host, int(port))
+    elif eff_relay_mode == "auto" and can_relay and sys_proxy and proxy_settings.has_relay_hint(clean_host, int(port)):
+        tried_relay = True
+        parsed, latency_ms, last_error, relay_hop_failed = relay_fn(
+            proxy_cfg, probe_urls, relay_url=sys_proxy, allow_local_relay=allow_local_relay
+        )
+        if parsed is not None:
+            via_system_proxy = True
+            proxy_settings.mark_relay_hint(clean_host, int(port))
+        elif relay_hop_failed:
+            # System proxy appears unreachable now; fall back to direct once.
+            proxy_settings.clear_relay_hint(clean_host, int(port))
+            tried_relay = False
+            parsed, latency_ms, last_error, _, _ = direct_fn(proxy_url, probe_urls)
+    else:
+        connect_timeout = 5.0 if (eff_relay_mode == "auto" and can_relay and sys_proxy) else 12.0
+        parsed, latency_ms, last_error, is_auth_err, is_connect_err = direct_fn(
+            proxy_url, probe_urls, connect_timeout=connect_timeout
+        )
+        if parsed is None and eff_relay_mode == "auto" and can_relay and sys_proxy and not is_auth_err and is_connect_err:
+            tried_relay = True
+            r_parsed, r_lat, r_err, relay_hop_failed = relay_fn(
+                proxy_cfg, probe_urls, relay_url=sys_proxy, allow_local_relay=allow_local_relay
+            )
+            if r_parsed is not None:
+                parsed, latency_ms = r_parsed, r_lat
+                via_system_proxy = True
+                proxy_settings.mark_relay_hint(clean_host, int(port))
+            elif r_err and not relay_hop_failed:
+                # Surface the real target-proxy error reached through relay (e.g. wrong password)
+                last_error = r_err
+
+    if parsed is None or latency_ms is None:
+        failed["error"] = _friendly_proxy_error(
+            last_error,
+            relay_mode=eff_relay_mode,
+            sys_proxy=sys_proxy,
+            tried_relay=tried_relay,
+            can_relay=can_relay,
+        )
+        return failed
+
+    result = enrich_fn(
+        parsed,
+        latency_ms,
+        allow_external_intel=(channel or "").strip().lower() != "ipify",
+        proxy_url=proxy_url,
+        require_proxy=True,
+    )
+    result["via_system_proxy"] = via_system_proxy
+    result["system_proxy"] = proxy_settings.redact_proxy_url(sys_proxy) if via_system_proxy else None
+    result["relay_source"] = (
+        ("custom" if preproxy_port is not None else relay_source) if via_system_proxy else None
+    )
+    return result
+
+
+def check_and_save(
+    proxy: dict[str, Any],
+    *,
+    channel: str | None = None,
+    exclude_profile_id: str | None = None,
+    save_on_failure: bool = True,
+) -> dict[str, Any]:
+    check_fn = _facade("check_proxy", check_proxy)
+    result = check_fn(
+        proxy["protocol"],
+        proxy["host"],
+        proxy["port"],
+        proxy.get("username"),
+        proxy.get("password"),
+        channel=channel,
+    )
+    is_ok = result["status"] in ("ok", "slow")
+    if is_ok and not result.get("timezone") and result.get("country"):
+        result["timezone"] = geoip.timezone_for_country(result.get("country")) or None
+    language = geoip.locale_for_country(result.get("country"), result.get("locale"))
+    if is_ok or save_on_failure:
+        with db.session() as conn:
+            conn.execute(
+                "UPDATE proxies SET status=?, exit_ip=?, country=?, timezone=?, latitude=?, longitude=?, "
+                "latency_ms=?, isp_org=?, ip_type=?, purity_score=?, usage_label=?, last_checked_at=?, updated_at=? WHERE id=?",
+                (
+                    result["status"],
+                    result["exit_ip"],
+                    result["country"],
+                    result["timezone"],
+                    result["latitude"],
+                    result["longitude"],
+                    result["latency_ms"],
+                    result.get("isp_org"),
+                    result.get("ip_type"),
+                    result.get("purity_score"),
+                    result.get("usage_label"),
+                    db.now(),
+                    db.now(),
+                    proxy["id"],
+                ),
+            )
+            # Keep auto-following profiles (`locale_auto = 1`) synchronized whenever the proxy's
+            # exit region changes (e.g. rotating residential or switched upstream node), while
+            # preserving explicit operator overrides (`locale_auto = 0`) and avoiding mutating
+            # a profile mid-launch (`exclude_profile_id`).
+            if is_ok and (result.get("timezone") or language):
+                params: list[Any] = [
+                    result.get("timezone") or "",
+                    result.get("timezone") or "",
+                    language or "",
+                    language or "",
+                    db.now(),
+                    proxy["id"],
+                ]
+                extra_where = ""
+                if exclude_profile_id:
+                    extra_where = " AND id != ?"
+                    params.append(exclude_profile_id)
+                conn.execute(
+                    "UPDATE profiles SET "
+                    "browser_timezone = CASE WHEN ? != '' THEN ? ELSE browser_timezone END, "
+                    "browser_language = CASE WHEN ? != '' THEN ? ELSE browser_language END, "
+                    "updated_at = ? "
+                    f"WHERE proxy_id = ? AND engine = 'chromium' AND COALESCE(locale_auto, 1) = 1{extra_where}",
+                    tuple(params),
+                )
+    result["id"] = proxy["id"]
+    return result
