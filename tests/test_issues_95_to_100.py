@@ -362,5 +362,9 @@ def test_issue100_macos_pure_hardware_tuple_pool_and_preview_reservation_and_cal
 
     # Verify helper modules actually wire load_existing_hardware_signatures
     for mod in (ai_web_ops, store_ops, ai_accounts_store, bitbrowser_compat, workspace_defaults):
-        src = Path(mod.__file__).read_text(encoding="utf-8")
+        mod_path = Path(mod.__file__)
+        if mod_path.name == "__init__.py":
+            src = "\n".join(p.read_text(encoding="utf-8") for p in sorted(mod_path.parent.glob("*.py")))
+        else:
+            src = mod_path.read_text(encoding="utf-8")
         assert "load_existing_hardware_signatures" in src, f"{mod.__name__} missing load_existing_hardware_signatures"
