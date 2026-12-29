@@ -56,8 +56,8 @@ def test_ime_enter_handlers_guard_is_composing_and_key_code_229():
         (WEB_DIR / "workbench.html", 'element("quickUrl").addEventListener("keydown"'),
         (WEB_DIR / "js" / "core.js", '$("promptInput").addEventListener("keydown"'),
         (WEB_DIR / "js" / "agent.js", '$("agentInput").addEventListener("keydown"'),
-        (WEB_DIR / "js" / "proxies.js", '$("quickTagsInput")?.addEventListener("keydown"'),
-        (WEB_DIR / "js" / "proxies.js", '$("quickGroupNewInput")?.addEventListener("keydown"'),
+        (WEB_DIR / "js" / "profiles-quick-org.js", '$("quickTagsInput")?.addEventListener("keydown"'),
+        (WEB_DIR / "js" / "profiles-quick-org.js", '$("quickGroupNewInput")?.addEventListener("keydown"'),
     ]
     for path, anchor in targets:
         text = path.read_text(encoding="utf-8")

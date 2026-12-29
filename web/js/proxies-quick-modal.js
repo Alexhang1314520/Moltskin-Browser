@@ -1,0 +1,302 @@
+/* ---------------- 行内快捷「修改代理」弹窗逻辑 ---------------- */
+let quickProxyProfileId = null;
+
+function syncQuickProxyLayout() {
+  const source = $("qpSourcePool").checked ? "pool" : "custom";
+  const type = $("qpType").value;
+  $("qpTypeField").hidden = source !== "custom";
+  $("qpPoolField").hidden = source !== "pool";
+  const isDirect = source === "pool" ? !$("qpPoolSelect").value : type === "direct";
+  $("qpDirectCard").hidden = !isDirect;
+  $("qpSmartWrap").hidden = source !== "custom";
+  $("qpCustomInputs").hidden = !(source === "custom" && type !== "direct");
+  if ($("qpRefreshUrlRow")) $("qpRefreshUrlRow").hidden = isDirect;
+  if (source === "pool" && $("qpPoolSelect").value) {
+    const pickedPx = (state.proxies || []).find((x) => x.id === $("qpPoolSelect").value);
+    if (pickedPx && $("qpRefreshUrl") && document.activeElement !== $("qpRefreshUrl")) {
+      $("qpRefreshUrl").value = pickedPx.refresh_url || "";
+      if ($("qpAutoRefresh")) $("qpAutoRefresh").checked = Boolean(pickedPx.auto_refresh);
+    }
+  }
+  $("qpTestBtn").querySelector("span").textContent = isDirect ? "检测本机 IP" : "检测代理";
+}
+
+function openQuickProxyModal(profileId, seqLabel = "") {
+  const p = state.profiles.find((x) => x.id === profileId);
+  if (!p) return;
+  if (p.status === "running") {
+    return toast("请先关闭该浏览器窗口再修改代理", true);
+  }
+  quickProxyProfileId = profileId;
+  const idx = seqLabel || profileSeq(profileId);
+  $("quickProxyTitle").textContent = `修改代理（序号：${idx} · ${p.name}）`;
+
+  // Populate pool dropdown
+  const poolOpts = [["", "直连模式（不使用代理）"], ...state.proxies.map((px) => [
+    px.id,
+    `${px.name} · ${px.protocol.toUpperCase()}://${px.host}:${px.port}${px.exit_ip ? " (" + px.exit_ip + ")" : ""}`,
+  ])];
+  updateOptions($("qpPoolSelect"), poolOpts, p.proxy?.id || "");
+
+  $("qpPasteText").value = "";
+  $("qpCheckStatus").hidden = true;
+  $("qpCheckStatus").textContent = "";
+  $("qpCheckStatus").className = "proxy-check-pill";
+  $("qpChannel").value = "ipinfo";
+
+  if (p.proxy?.id) {
+    const saved = state.proxies.find((x) => x.id === p.proxy.id) || p.proxy;
+    // Retest through the saved record. Custom fields deliberately never contain a stored password.
+    const reuse = saved.has_password && $("qpPoolSelect").value === saved.id;
+    $(reuse ? "qpSourcePool" : "qpSourceCustom").checked = true;
+    $("qpType").value = saved.protocol || "http";
+    $("qpHost").value = saved.host || "";
+    $("qpPort").value = saved.port || "";
+    $("qpUser").value = saved.username || "";
+    $("qpPass").value = "";
+    $("qpName").value = saved.name || "";
+    if ($("qpRefreshUrl")) $("qpRefreshUrl").value = saved.refresh_url || "";
+    if ($("qpAutoRefresh")) $("qpAutoRefresh").checked = Boolean(saved.auto_refresh);
+  } else {
+    $("qpSourceCustom").checked = true;
+    $("qpType").value = "direct";
+    $("qpHost").value = "";
+    $("qpPort").value = "";
+    $("qpUser").value = "";
+    $("qpPass").value = "";
+    $("qpName").value = "";
+    if ($("qpRefreshUrl")) $("qpRefreshUrl").value = "";
+    if ($("qpAutoRefresh")) $("qpAutoRefresh").checked = false;
+  }
+  renderDirectIpHints();
+  syncQuickProxyLayout();
+  openModal("quickProxyMask", $("qpSourcePool").checked ? $("qpPoolSelect") : $("qpPasteText"));
+}
+
+$("qpSourceCustom").onchange = $("qpSourcePool").onchange = syncQuickProxyLayout;
+$("qpType").onchange = syncQuickProxyLayout;
+$("qpPoolSelect").onchange = syncQuickProxyLayout;
+
+async function parseQuickProxyPaste(rawText, { quiet = false } = {}) {
+  const text = (rawText ?? $("qpPasteText").value).trim();
+  if (!text) {
+    if (!quiet) toast("请先粘贴代理内容或 curl 命令", true);
+    return null;
+  }
+  try {
+    const parsed = await api("/proxies/parse", { method: "POST", body: JSON.stringify({ text }) });
+    $("qpSourceCustom").checked = true;
+    $("qpType").value = parsed.protocol || "http";
+    $("qpHost").value = parsed.host || "";
+    $("qpPort").value = parsed.port || "";
+    $("qpUser").value = parsed.username || "";
+    $("qpPass").value = parsed.password || "";
+    $("qpName").value = parsed.name || "";
+    if (parsed.channel) $("qpChannel").value = parsed.channel;
+    syncQuickProxyLayout();
+    const status = $("qpCheckStatus");
+    status.hidden = false;
+    status.className = "proxy-check-pill ok";
+    status.textContent = `已解析：${parsed.protocol.toUpperCase()} · ${parsed.host}:${parsed.port}` +
+      (parsed.username ? ` · 账号 ${parsed.username}` : "") +
+      (parsed.name ? ` · 备注「${parsed.name}」` : "");
+    if (!quiet) toast("已识别代理信息");
+    return parsed;
+  } catch (err) {
+    if (!quiet) toast(err.message, true);
+    return null;
+  }
+}
+
+$("qpParseBtn").onclick = () => parseQuickProxyPaste();
+$("qpPasteText").addEventListener("paste", () => {
+  setTimeout(() => parseQuickProxyPaste($("qpPasteText").value, { quiet: true }), 20);
+});
+
+$("qpRefreshDirectBtn").onclick = async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  btn.textContent = "检测中…";
+  const res = await loadDirectIp($("qpChannel").value);
+  if (res) {
+    const status = $("qpCheckStatus");
+    status.hidden = false;
+    status.className = "proxy-check-pill " + (res.exit_ip ? "ok" : "err");
+    status.textContent = formatProbeSummary(res, true);
+  }
+  btn.disabled = false;
+  btn.textContent = "刷新本机 IP";
+};
+
+$("qpTestBtn").onclick = async () => {
+  const btn = $("qpTestBtn");
+  const source = $("qpSourcePool").checked ? "pool" : "custom";
+  const channel = $("qpChannel").value;
+  const status = $("qpCheckStatus");
+
+  if ((source === "custom" && $("qpType").value === "direct" && !$("qpPasteText").value.trim()) ||
+      (source === "pool" && !$("qpPoolSelect").value)) {
+    btn.disabled = true;
+    const res = await loadDirectIp(channel);
+    status.hidden = false;
+    status.className = "proxy-check-pill " + (res?.exit_ip ? "ok" : "err");
+    status.textContent = formatProbeSummary(res, true);
+    btn.disabled = false;
+    return;
+  }
+
+  btn.disabled = true;
+  status.hidden = false;
+  status.className = "proxy-check-pill";
+  status.textContent = "正在检测代理出口 IP 与归属地…";
+  try {
+    let res;
+    if (source === "pool") {
+      const pid = $("qpPoolSelect").value;
+      const qs = new URLSearchParams({ channel });
+      if (quickProxyProfileId) qs.set("exclude_profile_id", quickProxyProfileId);
+      res = await api(`/proxies/${pid}/check?${qs.toString()}`, { method: "POST" });
+      await refreshProxies();
+      await refresh({ silent: true });
+    } else {
+      if (!$("qpHost").value.trim() && $("qpPasteText").value.trim()) {
+        const parsed = await parseQuickProxyPaste($("qpPasteText").value);
+        if (!parsed) return;
+      }
+      const host = $("qpHost").value.trim();
+      const port = Number($("qpPort").value);
+      if (!host || !port) throw new Error("请先粘贴代理内容或填写主机与端口");
+      res = await api("/proxies/test", {
+        method: "POST",
+        body: JSON.stringify({
+          protocol: $("qpType").value,
+          host,
+          port,
+          username: $("qpUser").value.trim() || null,
+          password: $("qpPass").value || null,
+          channel,
+          exclude_profile_id: quickProxyProfileId || null,
+        }),
+      });
+    }
+    renderProbeResult(status, res, false);
+  } catch (err) {
+    status.className = "proxy-check-pill err";
+    status.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$("qpTriggerRefreshBtn")?.addEventListener("click", async () => {
+  const btn = $("qpTriggerRefreshBtn");
+  const status = $("qpCheckStatus");
+  const refUrl = ($("qpRefreshUrl")?.value || "").trim();
+  const source = $("qpSourcePool").checked ? "pool" : "custom";
+  const pid = source === "pool" ? $("qpPoolSelect").value : "";
+  if (!refUrl) return toast("请先填写动态代理的刷新 URL", true);
+
+  btn.disabled = true;
+  btn.textContent = "刷新中…";
+  status.hidden = false;
+  status.className = "proxy-check-pill";
+  status.textContent = "正在请求刷新 URL 切换出口 IP…";
+  try {
+    if (pid) {
+      await api(`/proxies/${encodeURIComponent(pid)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ refresh_url: refUrl, auto_refresh: Boolean($("qpAutoRefresh")?.checked) }),
+      });
+      const qs = new URLSearchParams({ channel: $("qpChannel").value });
+      if (quickProxyProfileId) qs.set("exclude_profile_id", quickProxyProfileId);
+      const res = await api(`/proxies/${encodeURIComponent(pid)}/refresh-ip?${qs.toString()}`, { method: "POST" });
+      await refreshProxies();
+      if (res?.check) renderProbeResult(status, res.check, false);
+      else {
+        status.className = "proxy-check-pill ok";
+        status.textContent = "✓ 刷新 URL 请求成功，请点击「检测代理」核对新出口 IP";
+      }
+    } else {
+      await api("/proxies/refresh-url", { method: "POST", body: JSON.stringify({ refresh_url: refUrl }) });
+      status.className = "proxy-check-pill ok";
+      status.textContent = "✓ 刷新 URL 请求成功，正在自动检测新出口 IP…";
+      if ($("qpHost").value.trim() && $("qpPort").value) {
+        $("qpTestBtn").click();
+      }
+    }
+  } catch (err) {
+    status.className = "proxy-check-pill err";
+    status.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "刷新 IP";
+  }
+});
+
+$("qpConfirmBtn").onclick = async () => {
+  if (!quickProxyProfileId) return;
+  const btn = $("qpConfirmBtn");
+  const source = $("qpSourcePool").checked ? "pool" : "custom";
+  const channel = $("qpChannel").value;
+  const refreshUrl = ($("qpRefreshUrl")?.value || "").trim();
+  const autoRefresh = Boolean($("qpAutoRefresh")?.checked);
+  let body;
+
+  if (source === "pool") {
+    body = {
+      mode: "pool",
+      proxy_id: $("qpPoolSelect").value || null,
+      channel,
+      ...(($("qpPoolSelect").value) ? { refresh_url: refreshUrl, auto_refresh: autoRefresh } : {}),
+    };
+  } else {
+    if ($("qpType").value === "direct" && $("qpPasteText").value.trim()) {
+      const parsed = await parseQuickProxyPaste($("qpPasteText").value);
+      if (!parsed) return;
+    }
+    if ($("qpType").value === "direct") {
+      body = { mode: "direct", channel };
+    } else {
+      const host = $("qpHost").value.trim();
+      const port = Number($("qpPort").value);
+      if (!host || !port) return toast("请填写代理主机和端口", true);
+      body = {
+        mode: "custom",
+        name: $("qpName").value.trim() || null,
+        protocol: $("qpType").value,
+        host,
+        port,
+        username: $("qpUser").value.trim() || null,
+        password: $("qpPass").value || null,
+        refresh_url: refreshUrl,
+        auto_refresh: autoRefresh,
+        channel,
+        auto_check: true,
+      };
+    }
+  }
+
+  btn.disabled = true;
+  btn.textContent = "保存中…";
+  try {
+    const res = await api(`/profiles/${quickProxyProfileId}/proxy`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
+    closeModal("quickProxyMask");
+    await refreshProxies();
+    await refresh();
+    if (res?.check) {
+      const ok = res.check.status === "ok" || res.check.status === "slow";
+      const dupNote = ok ? exitIpUsageToastNote(res.check.exit_ip_usage) : "";
+      toast(ok ? `代理已生效：${res.check.exit_ip} (${countryNameZh(res.check.country)})${dupNote}` : `代理已绑定，但检测未通过：${res.check.error || res.check.status}`, !ok);
+    } else {
+      toast(body.mode === "direct" || !body.proxy_id ? "已切换为直连模式（跟随本机 IP）" : "代理已更新");
+    }
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "确定";
+  }
+};

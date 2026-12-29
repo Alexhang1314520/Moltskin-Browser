@@ -109,7 +109,7 @@ def test_frontend_bulk_import_parses_clash_yaml_listeners_and_port_ranges():
     if not node:
         pytest.skip("node not installed")
 
-    proxies_js = (Path(__file__).resolve().parents[1] / "web" / "js" / "proxies.js").read_text(encoding="utf-8")
+    proxies_js = (Path(__file__).resolve().parents[1] / "web" / "js" / "proxies-bulk-import.js").read_text(encoding="utf-8")
     start = proxies_js.index("class ProxyImportError")
     end = proxies_js.index("let bulkProxyDraft = null;")
     snippet = proxies_js[start:end]
