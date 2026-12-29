@@ -262,7 +262,7 @@ def register() -> MoltskinExtension:
         on_shutdown=_on_shutdown,
         web_dir=_WEB_DIR,
         stylesheets=("ai_accounts",),
-        scripts=("ai_accounts",),
+        scripts=("aia-state", "aia-views", "aia-embed", "aia-dock", "aia-modals", "ai_accounts"),
         svg_partials=("partials/sprites.html",),
         sidebar_partials=("partials/sidebar.html",),
         page_partials=("partials/page.html",),
