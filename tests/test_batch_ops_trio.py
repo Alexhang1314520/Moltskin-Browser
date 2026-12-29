@@ -216,7 +216,10 @@ def test_batch_trio_ui_wiring_present_in_html_and_js():
     root = Path(__file__).resolve().parents[1]
     core_html = (root / "web" / "partials" / "pages" / "core.html").read_text(encoding="utf-8")
     modals_html = web_templates.render_index_html()
-    actions_js = (root / "web" / "js" / "profiles-actions.js").read_text(encoding="utf-8")
+    actions_js = "\n".join(
+        (root / "web" / "js" / name).read_text(encoding="utf-8")
+        for name in ("profiles-actions.js", "profiles-batch-ops.js")
+    )
 
     assert 'data-batch="batch-proxy"' in core_html
     assert 'id="batchMoreBtn"' in core_html

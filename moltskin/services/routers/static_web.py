@@ -169,7 +169,7 @@ STYLE_FILES = frozenset({
     "tokens", "layout", "modals", "agent", "settings", "rtl",
 })
 JS_FILES = frozenset({
-    "core", "profiles", "profiles-list", "profiles-actions", "profiles-batch",
+    "core", "profiles", "profiles-list", "profiles-actions", "profiles-batch-ops", "profiles-trash", "profiles-batch",
     "table-import",
     "proxies-probe", "proxies", "proxies-quick-modal", "proxies-preproxy",
     "proxies-bulk-import", "profiles-quick-org",
