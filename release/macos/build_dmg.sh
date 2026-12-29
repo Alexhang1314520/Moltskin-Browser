@@ -6,14 +6,21 @@
 # Usage:
 #   ./release/macos/build_dmg.sh
 #
-# Optional signing & notarization environment variables:
+# Optional cross-architecture & signing/notarization environment variables:
+#   MOLTSKIN_ARCH="x86_64"   # or "arm64" (defaults to host `uname -m`)
 #   APPLE_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)"
 #   APPLE_NOTARY_PROFILE="moltskin-notary"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 VERSION="${MOLTSKIN_VERSION:-$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$ROOT/moltskin/__init__.py")}"
-ARCH="$(uname -m)"
+HOST_ARCH="$(uname -m)"
+RAW_ARCH="${MOLTSKIN_ARCH:-$HOST_ARCH}"
+if [[ "$RAW_ARCH" == "x64" ]]; then
+  ARCH="x86_64"
+else
+  ARCH="$RAW_ARCH"
+fi
 UV_BIN="${UV_BIN:-$(command -v uv || echo "$HOME/.local/bin/uv")}"
 
 # Auto-detect Developer ID Application identity in Keychain when APPLE_SIGN_IDENTITY is unset
@@ -42,15 +49,33 @@ if [[ "$ARCH" != "arm64" && "$ARCH" != "x86_64" ]]; then
   echo "Unsupported macOS architecture: $ARCH" >&2
   exit 1
 fi
+if [[ "$ARCH" == "arm64" ]]; then
+  UV_ARCH="aarch64"
+else
+  UV_ARCH="x86_64"
+fi
+echo "==> Target macOS architecture: $ARCH (host: $HOST_ARCH)"
 
-# 1. Resolve patched Chromium .app bundle
+# 1. Resolve patched Chromium .app bundle matching target $ARCH
 CHROMIUM="${MOLTSKIN_CHROMIUM_BINARY:-}"
 if [[ -z "$CHROMIUM" ]]; then
-  for cand in \
-    "$HOME/chromium-baseline/src/out/Moltskin/Chromium.app" \
-    "$HOME/chromium-baseline/src/out/MoltskinHardwarePrivacy/Chromium.app" \
-    "$HOME/chromium-baseline/src/out/Default/Chromium.app" \
-    "$ROOT/dist/Moltskin-0.9.0-beta.1-macOS-${ARCH}/Moltskin Browser.app"; do
+  if [[ "$ARCH" == "x86_64" ]]; then
+    CANDIDATES=(
+      "$HOME/chromium-baseline/src/out/Moltskin-x64/Chromium.app"
+      "$HOME/chromium-baseline/src/out/Moltskin-x86_64/Chromium.app"
+    )
+    if [[ "$HOST_ARCH" == "x86_64" ]]; then
+      CANDIDATES+=("$HOME/chromium-baseline/src/out/Moltskin/Chromium.app")
+    fi
+  else
+    CANDIDATES=(
+      "$HOME/chromium-baseline/src/out/Moltskin/Chromium.app"
+      "$HOME/chromium-baseline/src/out/MoltskinHardwarePrivacy/Chromium.app"
+      "$HOME/chromium-baseline/src/out/Default/Chromium.app"
+    )
+  fi
+  CANDIDATES+=("$ROOT/dist/Moltskin-0.9.0-beta.1-macOS-${ARCH}/Moltskin Browser.app")
+  for cand in "${CANDIDATES[@]}"; do
     if [[ -d "$cand/Contents/MacOS" ]]; then
       CHROMIUM="$cand"
       break
@@ -61,15 +86,22 @@ if [[ "$CHROMIUM" == *"/Contents/MacOS/"* ]]; then
   CHROMIUM="${CHROMIUM%%/Contents/MacOS/*}"
 fi
 if [[ -z "$CHROMIUM" || ! -d "$CHROMIUM/Contents/MacOS" ]]; then
-  echo "Chromium .app bundle not found. Set MOLTSKIN_CHROMIUM_BINARY=/path/to/Chromium.app" >&2
+  echo "Chromium .app bundle not found for $ARCH. Set MOLTSKIN_CHROMIUM_BINARY=/path/to/Chromium.app" >&2
   exit 1
 fi
-echo "==> Using Chromium bundle: $CHROMIUM"
+CHROMIUM_BIN="$CHROMIUM/Contents/MacOS/Chromium"
+[[ -x "$CHROMIUM_BIN" ]] || CHROMIUM_BIN="$CHROMIUM/Contents/MacOS/Moltskin Browser"
+CHROMIUM_ARCHS="$(lipo -archs "$CHROMIUM_BIN" 2>/dev/null || true)"
+if [[ " $CHROMIUM_ARCHS " != *" $ARCH "* ]]; then
+  echo "ERROR: Chromium binary architecture mismatch: expected '$ARCH', got '$CHROMIUM_ARCHS' ($CHROMIUM_BIN)" >&2
+  exit 1
+fi
+echo "==> Using Chromium bundle: $CHROMIUM ($CHROMIUM_ARCHS)"
 
-# 2. Resolve standalone relocatable CPython 3.12
+# 2. Resolve standalone relocatable CPython 3.12 matching target $ARCH
 STANDALONE_PY="${MOLTSKIN_STANDALONE_PYTHON_DIR:-}"
 if [[ -z "$STANDALONE_PY" ]]; then
-  for cand in "$HOME"/.local/share/uv/python/cpython-3.12*-macos-*; do
+  for cand in "$HOME"/.local/share/uv/python/cpython-3.12*-macos-"${UV_ARCH}"*; do
     if [[ -x "$cand/bin/python3.12" ]]; then
       STANDALONE_PY="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$cand")"
       break
@@ -77,22 +109,33 @@ if [[ -z "$STANDALONE_PY" ]]; then
   done
 fi
 if [[ -z "$STANDALONE_PY" || ! -x "$STANDALONE_PY/bin/python3.12" ]]; then
-  echo "==> Installing standalone CPython 3.12 via uv..."
-  "$UV_BIN" python install 3.12
-  for cand in "$HOME"/.local/share/uv/python/cpython-3.12*-macos-*; do
+  echo "==> Installing standalone CPython 3.12 (${UV_ARCH}) via uv..."
+  "$UV_BIN" python install "cpython-3.12-macos-${UV_ARCH}-none"
+  for cand in "$HOME"/.local/share/uv/python/cpython-3.12*-macos-"${UV_ARCH}"*; do
     if [[ -x "$cand/bin/python3.12" ]]; then
       STANDALONE_PY="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$cand")"
       break
     fi
   done
 fi
-echo "==> Using standalone CPython: $STANDALONE_PY"
+PY_ARCHS="$(lipo -archs "$STANDALONE_PY/bin/python3.12" 2>/dev/null || true)"
+if [[ " $PY_ARCHS " != *" $ARCH "* ]]; then
+  echo "ERROR: Standalone CPython architecture mismatch: expected '$ARCH', got '$PY_ARCHS' ($STANDALONE_PY)" >&2
+  exit 1
+fi
+echo "==> Using standalone CPython: $STANDALONE_PY ($PY_ARCHS)"
 
 STAGE_PARENT="$ROOT/dist"
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/moltskin-dmg-build.XXXXXX")"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
-APP_OUT="$STAGE_PARENT/${APP_NAME}.app"
+if [[ -n "${MOLTSKIN_APP_OUT:-}" ]]; then
+  APP_OUT="$MOLTSKIN_APP_OUT"
+elif [[ "$ARCH" == "$HOST_ARCH" ]]; then
+  APP_OUT="$STAGE_PARENT/${APP_NAME}.app"
+else
+  APP_OUT="$STAGE_PARENT/${APP_NAME}-${ARCH}.app"
+fi
 DMG_OUT="$STAGE_PARENT/${DMG_PREFIX}-${VERSION}-macOS-${ARCH}.dmg"
 rm -rf "$APP_OUT" "$DMG_OUT" "$DMG_OUT.sha256"
 mkdir -p "$STAGE_PARENT"
@@ -105,15 +148,15 @@ APP_CODE_DIR="$RES_DIR/app"
 PY_STAGE="$RES_DIR/python"
 mkdir -p "$MACOS_DIR" "$RES_DIR" "$APP_CODE_DIR"
 
-# 3. Compile native Cocoa Menu Bar launcher
-echo "==> Compiling native macOS Menu Bar launcher..."
-clang -O2 -fobjc-arc -mmacosx-version-min=14.0 -framework Cocoa \
+# 3. Compile native Cocoa Menu Bar launcher for target $ARCH (macOS 13.0+ matches Chromium 159)
+echo "==> Compiling native macOS Menu Bar launcher ($ARCH)..."
+clang -arch "$ARCH" -O2 -fobjc-arc -mmacosx-version-min=13.0 -framework Cocoa \
   "$ROOT/release/macos/menubar_launcher.m" \
   -o "$MACOS_DIR/Moltskin"
 
-# 4. Generate Menu Bar template icons & Retina DMG background
+# 4. Generate Menu Bar template icons & Retina DMG background (host build-time tool)
 ASSET_TOOL="$WORK_DIR/render_dmg_assets"
-clang -O2 -fobjc-arc -mmacosx-version-min=14.0 -framework Cocoa \
+clang -O2 -fobjc-arc -mmacosx-version-min=13.0 -framework Cocoa \
   "$ROOT/release/macos/render_dmg_assets.m" \
   -o "$ASSET_TOOL"
 
@@ -180,7 +223,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
   <key>MoltskinDefaultPort</key>
   <string>${DEFAULT_PORT}</string>
   <key>LSMinimumSystemVersion</key>
-  <string>14.0</string>
+  <string>13.0</string>
   <key>LSUIElement</key>
   <true/>
   <key>NSHighResolutionCapable</key>
@@ -190,11 +233,25 @@ cat > "$CONTENTS/Info.plist" <<PLIST
 PLIST
 
 # 6. Bundle relocatable Python 3.12 + runtime site-packages (zero host dependency)
-echo "==> Bundling self-contained Python 3.12 runtime & dependencies..."
+echo "==> Bundling self-contained Python 3.12 runtime & dependencies ($ARCH)..."
 ditto "$STANDALONE_PY" "$PY_STAGE"
 chmod -R u+w "$PY_STAGE"
+if [[ -f "$PY_STAGE/lib/libpython3.12.dylib" ]]; then
+  /usr/bin/install_name_tool -id "@rpath/libpython3.12.dylib" "$PY_STAGE/lib/libpython3.12.dylib"
+fi
 rm -f "$PY_STAGE/lib/python3.12/EXTERNALLY-MANAGED"
-"$UV_BIN" pip install --python "$PY_STAGE/bin/python3.12" --system --break-system-packages --no-compile -r "$ROOT/requirements.txt"
+UV_PIP_ENV=("ARCHFLAGS=-arch ${ARCH}" "MACOSX_DEPLOYMENT_TARGET=13.0")
+if [[ -d "$HOME/.cargo/bin" ]]; then
+  UV_PIP_ENV+=("PATH=$HOME/.cargo/bin:$PATH")
+fi
+if [[ "$ARCH" == "x86_64" && -z "${OPENSSL_DIR:-}" && -f "$HOME/.cache/moltskin-openssl-x86_64/lib/libcrypto.a" ]]; then
+  UV_PIP_ENV+=("OPENSSL_DIR=$HOME/.cache/moltskin-openssl-x86_64" "OPENSSL_STATIC=1")
+fi
+env "${UV_PIP_ENV[@]}" "$UV_BIN" pip install \
+  --python "$PY_STAGE/bin/python3.12" \
+  --python-platform "${UV_ARCH}-apple-darwin" \
+  --system --break-system-packages --no-compile \
+  -r "$ROOT/requirements.txt"
 ln -sf python3.12 "$PY_STAGE/bin/python3"
 ln -sf python3.12 "$PY_STAGE/bin/python"
 
@@ -225,7 +282,7 @@ find "$PY_STAGE" -name '*.pyc' -delete
 echo "==> Copying application modules & Moltskin Browser.app..."
 rsync -a --exclude '__pycache__' --exclude '*.pyc' "$ROOT/moltskin" "$APP_CODE_DIR/"
 rsync -a --exclude '__pycache__' --exclude '*.pyc' --exclude 'patches' "$ROOT/chromium" "$APP_CODE_DIR/"
-clang -O2 -fobjc-arc -mmacosx-version-min=14.0 -dynamiclib -framework Cocoa \
+clang -arch "$ARCH" -O2 -fobjc-arc -mmacosx-version-min=13.0 -dynamiclib -framework Cocoa \
   "$ROOT/chromium/panel_dock_shim.m" \
   -o "$APP_CODE_DIR/chromium/libmoltskin_panel_dock.dylib"
 rsync -a --exclude '__pycache__' --exclude '*.pyc' "$ROOT/platforms" "$APP_CODE_DIR/"
@@ -243,6 +300,30 @@ cp "$ROOT/run.py" "$ROOT/LICENSE" "$ROOT/NOTICE" "$APP_CODE_DIR/"
 
 ditto "$CHROMIUM" "$RES_DIR/Moltskin Browser.app"
 "$ROOT/release/macos/make_icon.sh" "$RES_DIR/Moltskin Browser.app" "$ROOT/web/logo-browser.png" "Moltskin Browser" "org.moltskin.browser"
+
+# 7b. Verify every Mach-O binary inside the staged .app supports target $ARCH and has no Homebrew/local dylib leaks
+echo "==> Verifying all bundled Mach-O binaries support $ARCH (zero host dylib leaks)..."
+MISMATCH_COUNT=0
+LEAK_COUNT=0
+while IFS= read -r -d '' bin_file; do
+  archs="$(lipo -archs "$bin_file" 2>/dev/null || true)"
+  if [[ -n "$archs" ]]; then
+    if [[ " $archs " != *" $ARCH "* ]]; then
+      echo "ERROR: Mach-O arch mismatch ($archs != $ARCH): $bin_file" >&2
+      MISMATCH_COUNT=$((MISMATCH_COUNT + 1))
+    fi
+    bad_deps="$(otool -L "$bin_file" 2>/dev/null | tail -n +2 | grep -E '^\s+(/opt/homebrew/|/usr/local/|/Users/)' || true)"
+    if [[ -n "$bad_deps" ]]; then
+      echo "ERROR: Non-relocatable host library link in $bin_file:" >&2
+      echo "$bad_deps" >&2
+      LEAK_COUNT=$((LEAK_COUNT + 1))
+    fi
+  fi
+done < <(find "$APP_STAGE" -type f \( -name '*.dylib' -o -name '*.so' -o -perm -111 \) -print0)
+if [[ "$MISMATCH_COUNT" -ne 0 || "$LEAK_COUNT" -ne 0 ]]; then
+  echo "Aborting: $MISMATCH_COUNT arch mismatch(es), $LEAK_COUNT host dylib leak(s)." >&2
+  exit 1
+fi
 
 # 8. Clean extended attributes & sign inside-out (Apple Notarization compliant)
 echo "==> Signing nested binaries & application bundle (identity: $SIGN_ID)..."

@@ -21,6 +21,7 @@ Prebuilt, SHA-256 verified standalone kernel archives (containing all 10 orthogo
 | Platform | Direct Kernel Archive | Size | SHA-256 |
 | :--- | :--- | :---: | :--- |
 | **macOS (`arm64`)** | [`moltskin-kernel-159.0.8154.113-macos-arm64-v120.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.113-macos-arm64-v120.tar.gz) | ~187 MB | `c32a324c186e2a45b2d44003f85758a59a424e1dad3a0f2258c2a342a2fde420` |
+| **macOS (`x64`)** | [`moltskin-kernel-159.0.8154.113-macos-x64-v120.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.113-macos-x64-v120.tar.gz) | ~207 MB | `57869d6a9a8a0e7749912273bc7c211b1f0f4f5475fd2d150adeba55eebac5ee` |
 | **Windows (`x64`)** | [`moltskin-kernel-159.0.8154.113-windows-x64-v120.zip`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.113-windows-x64-v120.zip) | ~202 MB | `18ca60b624756e1455c66652b6c91a06a709815c010d42b8b8d24e5cba412014` |
 | **Linux (`x86_64`)** | [`moltskin-kernel-159.0.8154.113-linux-x64-v120.tar.gz`](https://github.com/yushui2022/Moltskin-Browser/releases/download/chromium-kernels/moltskin-kernel-159.0.8154.113-linux-x64-v120.tar.gz) | ~203 MB | `6bf70bbc2387ac37ef25eae34334bde5d04e3f04b9f8fe8a5a156fa006abaf23` |
 

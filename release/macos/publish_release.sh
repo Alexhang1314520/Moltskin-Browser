@@ -35,10 +35,21 @@ done
 
 VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$ROOT/moltskin/__init__.py")"
 TAG="v${VERSION}"
-ARCH="$(uname -m)"
+HOST_ARCH="$(uname -m)"
+RAW_ARCH="${MOLTSKIN_ARCH:-$HOST_ARCH}"
+if [[ "$RAW_ARCH" == "x64" ]]; then
+  ARCH="x86_64"
+else
+  ARCH="$RAW_ARCH"
+fi
+if [[ "$ARCH" == "$HOST_ARCH" ]]; then
+  APP_BUNDLE="$ROOT/dist/Moltskin.app"
+else
+  APP_BUNDLE="$ROOT/dist/Moltskin-${ARCH}.app"
+fi
 DMG_PATH="$ROOT/dist/Moltskin-${VERSION}-macOS-${ARCH}.dmg"
 SHA_PATH="${DMG_PATH}.sha256"
-APP_CHROMIUM="$ROOT/dist/Moltskin.app/Contents/Resources/Moltskin Browser.app/Contents/MacOS/Chromium"
+APP_CHROMIUM="$APP_BUNDLE/Contents/Resources/Moltskin Browser.app/Contents/MacOS/Chromium"
 EVIDENCE_DIR="$ROOT/data/evidence-${TAG}-macos-${ARCH}"
 EVIDENCE_TAR="$ROOT/data/moltskin-evidence-${TAG}-macos-${ARCH}.tar.gz"
 
@@ -53,7 +64,7 @@ uv run python -m compileall -q chromium moltskin tests
 
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
   echo "==> [2/6] Building, signing & notarizing ${DMG_PATH}..."
-  ./release/macos/build_dmg.sh
+  MOLTSKIN_ARCH="$ARCH" ./release/macos/build_dmg.sh
 else
   echo "==> [2/6] Skipping build_dmg.sh (--skip-build); verifying existing artifacts..."
 fi
