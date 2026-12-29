@@ -182,7 +182,9 @@ def test_bitbrowser_rejected_fingerprint_update_creates_no_orphan_proxy(api: Tes
 
 
 def test_panel_batch_modal_and_detail_webrtc_dnt_gpu_labels():
-    html = (ROOT / "web" / "partials" / "modals-core.html").read_text(encoding="utf-8")
+    from moltskin.services.core import web_templates
+
+    html = web_templates.render_index_html()
     for elem_id in ("bWebrtcPublicIpWrap", "bWebrtcPublicIp", "bDoNotTrack", "bGpuMode"):
         assert f'id="{elem_id}"' in html
 

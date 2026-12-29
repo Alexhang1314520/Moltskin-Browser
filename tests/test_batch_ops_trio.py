@@ -211,9 +211,11 @@ def test_batch_clear_cache_preserves_cookies_and_skips_running_profiles(api: Tes
 
 
 def test_batch_trio_ui_wiring_present_in_html_and_js():
+    from moltskin.services.core import web_templates
+
     root = Path(__file__).resolve().parents[1]
     core_html = (root / "web" / "partials" / "pages" / "core.html").read_text(encoding="utf-8")
-    modals_html = (root / "web" / "partials" / "modals-core.html").read_text(encoding="utf-8")
+    modals_html = web_templates.render_index_html()
     actions_js = (root / "web" / "js" / "profiles-actions.js").read_text(encoding="utf-8")
 
     assert 'data-batch="batch-proxy"' in core_html
