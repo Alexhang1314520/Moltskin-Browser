@@ -51,11 +51,17 @@ def _mcp_tool_count() -> int:
 
 def _router_count() -> int:
     routers_dir = ROOT / "moltskin" / "services" / "routers"
-    return sum(
-        1
+    candidates = [
+        p
         for p in routers_dir.glob("*.py")
-        if p.name not in ("__init__.py", "common.py") and "APIRouter(" in p.read_text(encoding="utf-8")
+        if p.name not in ("__init__.py", "common.py")
+    ]
+    candidates.extend(
+        sub / "__init__.py"
+        for sub in routers_dir.iterdir()
+        if sub.is_dir() and not sub.name.startswith(("_", ".")) and (sub / "__init__.py").is_file()
     )
+    return sum(1 for p in candidates if "APIRouter(" in p.read_text(encoding="utf-8"))
 
 
 def test_patch_and_capability_metrics_stay_synced_across_docs():
