@@ -141,7 +141,11 @@ def test_issue94_amd_780m_1900_preset_and_windows_19_0_0_coherence(tmp_path, mon
 
 def test_issue94_client_rects_noise_decoupled_from_canvas_noise(tmp_path, monkeypatch):
     """#94-4 & #119: Disabling Canvas noise alone keeps ClientRects active with Audio noise; full Stealth disables all three."""
-    source = Path(launcher.__file__).read_text(encoding="utf-8")
+    launcher_dir = Path(launcher.__file__).parent
+    source = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in [Path(launcher.__file__), *sorted((launcher_dir / "_launcher").glob("*.py"))]
+    )
     assert 'if (profile["chromium_canvas_noise"] or profile["chromium_audio_noise"])' in source
 
     _stub_chromium_build(
