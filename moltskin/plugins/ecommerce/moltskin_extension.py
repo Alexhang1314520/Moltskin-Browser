@@ -108,7 +108,7 @@ def register() -> MoltskinExtension:
         routers=(plugin_router.router,),
         api_prefixes=("/api/v1/ecommerce-ops",),
         web_dir=_WEB_DIR,
-        scripts=("ws-ecommerce",),
+        scripts=("ws-ecommerce-state", "ws-ecommerce-preflight", "ws-ecommerce-ops", "ws-ecommerce"),
         sidebar_partials=("partials/sidebar.html",),
         page_partials=("partials/page.html",),
         modal_partials=("partials/modals.html",),

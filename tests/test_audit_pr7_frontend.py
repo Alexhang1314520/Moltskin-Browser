@@ -88,7 +88,10 @@ def test_frontend_resource_leaks_and_agent_takeover_state_fixed():
     assert m is not None
     assert 'pausedForTakeoverPid = ""' not in m.group(1)
 
-    ecom_js = (ROOT / "moltskin/plugins/ecommerce/web/js/ws-ecommerce.js").read_text(encoding="utf-8")
+    ecom_js = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted((ROOT / "moltskin/plugins/ecommerce/web/js").glob("*.js"))
+    )
     assert "stopEcomTotpTicker" in ecom_js
     assert "ecomTotpBusy" in ecom_js
 
