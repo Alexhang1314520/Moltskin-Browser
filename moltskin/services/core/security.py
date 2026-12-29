@@ -591,17 +591,16 @@ def required_scope_for_request(method: str, path: str) -> str:
     m = (method or "GET").upper()
     is_read = m in ("GET", "HEAD")
 
-    # 1. Token management, agent-skills/MCP installation, provider secrets, critical system lifecycle & arbitrary local filesystem reads -> admin only
+    # 1. Token management, agent-skills/MCP installation, provider secrets, built-in Side Agent
+    #    execution/approval control, critical system lifecycle & arbitrary local filesystem reads -> admin only
     if (
         _path_matches_prefix(path, "/api/v1/auth/tokens")
         or _path_matches_prefix(path, "/api/v1/security")
         or (_path_matches_prefix(path, "/api/v1/agent-skills") and not is_read)
-        or _path_matches_prefix(path, "/api/v1/agent/providers")
-        or path in (
-            "/api/v1/agent/test",
-            "/api/v1/agent/fetch-models",
-            "/api/v1/agent/config",
-            "/api/v1/agent/settings",
+        or (
+            _path_matches_prefix(path, "/api/v1/agent")
+            and not _path_matches_prefix(path, "/api/v1/agent/memories")
+            and not _path_matches_prefix(path, "/api/v1/agent/preview")
         )
         or path == "/api/v1/system/prepare-quit"
         or path == "/api/v1/system/pick-directory"
@@ -617,13 +616,14 @@ def required_scope_for_request(method: str, path: str) -> str:
     ):
         return "update"
 
-    # 3. Vault, credentials, TOTP, email/SMS OTP -> vault
+    # 3. Vault, credentials, TOTP, autofill, email/SMS OTP -> vault
     if (
         _path_matches_prefix(path, "/api/v1/vault")
         or _path_matches_prefix(path, "/api/v1/email-otp")
         or _path_matches_prefix(path, "/api/v1/sms-inbox")
         or "/credentials" in path
         or "/totp" in path
+        or path.endswith("/autofill")
     ):
         return "vault"
 
@@ -698,7 +698,8 @@ def required_scope_for_request(method: str, path: str) -> str:
             "/api/v1/proxies",
             "/api/v1/groups",
             "/api/v1/memory-pool",
-            "/api/v1/agent",
+            "/api/v1/agent/memories",
+            "/api/v1/agent/preview",
         )
     ):
         return "browser-control"

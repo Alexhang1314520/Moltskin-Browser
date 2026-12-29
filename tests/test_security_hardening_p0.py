@@ -571,18 +571,21 @@ def test_per_profile_acl_enforced_on_body_query_compat_and_secondary_path_routes
         assert resp.status_code == 403, f"Expected 403 on {path} {body}, got {resp.status_code}"
         assert resp.json()["error"]["code"] == "PROFILE_ACL_DENIED"
 
-    # 5. Secondary path IDs & non-/profiles/{id} routes enforce profile_ids
+    # 5. Secondary path IDs & non-/profiles/{id} routes enforce profile_ids (and /agent/chat is admin-only)
     for method, url in (
         ("POST", "/api/v1/profiles/pf_allowed/cookies/copy-from/pf_other"),
         ("POST", "/api/v1/profiles/pf_allowed/sync-from/pf_other"),
         ("GET", "/api/v1/agent/memories/pf_other"),
         ("GET", "/api/v1/sessions?profile_id=pf_other"),
         ("GET", "/api/v1/sessions/ss_other000002"),
-        ("POST", "/api/v1/agent/chat"),
     ):
         resp = client.request(method, url, headers=hdr, json={})
         assert resp.status_code == 403, f"Expected 403 on {method} {url}, got {resp.status_code}"
         assert resp.json()["error"]["code"] == "PROFILE_ACL_DENIED"
+
+    resp_chat = client.post("/api/v1/agent/chat", headers=hdr, json={})
+    assert resp_chat.status_code == 403
+    assert resp_chat.json()["error"]["code"] == "SCOPE_DENIED"
     # Stopping another profile's session is also denied (admin scope / ACL fail-closed)
     assert client.post("/api/v1/sessions/ss_other000002/stop", headers=hdr).status_code == 403
 

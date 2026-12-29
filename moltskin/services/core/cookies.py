@@ -1403,6 +1403,14 @@ def hydrate_portable_chromium_cookies(
     elif pending_path.exists():
         pending_path.unlink(missing_ok=True)
 
+    quarantined_path = base / QUARANTINED_COOKIES_FILENAME
+    if quarantined_path.is_file() and not quarantined_path.is_symlink():
+        quarantined_items = read_quarantined_cookies(base, key=backup_key, strict=True)
+        if quarantined_items:
+            _save_quarantined_cookies(base, quarantined_items)
+        else:
+            quarantined_path.unlink(missing_ok=True)
+
     delete_keys = list(by_key.keys())
     for candidate in (base / rel for rel in CHROMIUM_COOKIE_DATABASES):
         if candidate.is_file() and not candidate.is_symlink():

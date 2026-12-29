@@ -30,7 +30,12 @@ from cryptography.fernet import Fernet, InvalidToken
 from moltskin import __version__
 
 from . import config, cookies as cookie_store, db
-from .cookies import CHROMIUM_PORTABLE_FILENAME, PENDING_SESSION_FILENAME
+from .cookies import (
+    CHROMIUM_PORTABLE_FILENAME,
+    PENDING_ERRORS_FILENAME,
+    PENDING_SESSION_FILENAME,
+    QUARANTINED_COOKIES_FILENAME,
+)
 from .secret_store import _master_key, decrypt, encrypt, is_encrypted, key_path, key_storage_mode
 from .state_sync import CHROMIUM_EXCLUDED_SUBDIRS, CHROMIUM_STORAGE_DIRS, CHROMIUM_STORAGE_FILES
 
@@ -122,6 +127,8 @@ CHROMIUM_ROOT_STATE_FILES = (
     "Local State",
     CHROMIUM_PORTABLE_FILENAME,
     PENDING_SESSION_FILENAME,
+    QUARANTINED_COOKIES_FILENAME,
+    PENDING_ERRORS_FILENAME,
 )
 CHROMIUM_DEFAULT_STATE_FILES = (
     "Cookies",
@@ -263,6 +270,7 @@ def _write_archive(workdir: Path, include_profiles: bool, *, passphrase: str | N
                     cookie_store.check_snapshot_source(base, sync_state.get(profile["id"], {}))
                     if base.is_dir():
                         cookie_store.read_cookies(base, strict=True)
+                        cookie_store.read_quarantined_cookies(base, strict=True)
                 except cookie_store.CookieSnapshotError as exc:
                     raise cookie_store.CookieSnapshotError(f"窗口「{profile['name']}」无法生成完整备份。{exc}", exc.code) from exc
                 extracted_plaintext: list[dict[str, Any]] = []
@@ -783,7 +791,11 @@ def _restore_locked(archive: bytes, *, passphrase: str | None = None) -> dict[st
                     # Only a verified full backup may remove absent companions.
                     # Keep config-only and older, partial archives non-destructive.
                     if profile_dir.name in cookie_profiles or is_full_profile_backup:
-                        for rel in cookie_store.CHROMIUM_COOKIE_FILES:
+                        for rel in (
+                            *cookie_store.CHROMIUM_COOKIE_FILES,
+                            QUARANTINED_COOKIES_FILENAME,
+                            PENDING_ERRORS_FILENAME,
+                        ):
                             if rel not in incoming_rels:
                                 removals.append((f"commit_profile:{profile_dir.name}", dest / rel))
                     if copied_any:
