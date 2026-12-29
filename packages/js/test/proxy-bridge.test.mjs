@@ -105,3 +105,21 @@ test("idle sockets count against the cap and closing the bridge cancels pending 
   await closed;
   assert.equal(bridge._sockets.size, 0);
 });
+
+test("resolveProxy normalizes socks5-tls aliases and always enables ProxyBridge", async () => {
+  for (const url of [
+    "socks5-tls://proxy.example.com:443",
+    "socks5s://u:p@proxy.example.com:443",
+    "socks5+tls://proxy.example.com",
+  ]) {
+    const { proxyServer, bridge } = await resolveProxy(url);
+    try {
+      assert.ok(bridge, `expected ProxyBridge for ${url}`);
+      assert.equal(proxyServer, bridge.url);
+      assert.equal(bridge.upstream.protocol, "socks5-tls");
+      assert.equal(bridge.upstream.port, 443);
+    } finally {
+      if (bridge) await bridge.close();
+    }
+  }
+});

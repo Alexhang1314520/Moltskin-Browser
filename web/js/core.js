@@ -407,7 +407,8 @@ function proxyLabel(p) {
       badgeHtml: `<span class="badge badge-direct" title="系统网络">${globeIco}</span>`,
     };
   }
-  const protoShort = (p.proxy.protocol || "http").toLowerCase() === "socks5" ? "S5" : "代";
+  const protoNorm = (p.proxy.protocol || "http").toLowerCase();
+  const protoShort = protoNorm === "socks5" || protoNorm === "socks5-tls" ? "S5" : "代";
   if (!p.proxy.exit_ip) {
     return {
       text: p.proxy.name || "未检测",
