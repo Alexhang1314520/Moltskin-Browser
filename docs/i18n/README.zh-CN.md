@@ -37,12 +37,29 @@
   <a href="#ai-agentmcp-与-playwright">AI 与 MCP</a> ·
   <a href="#文档索引">文档</a> ·
   <a href="https://discord.gg/KaRR3RXVB">Discord</a> ·
-  <a href="#社区共建">社区与微信群</a>
+  <a href="#社区共建">社区与微信群</a> ·
+  <a href="https://moltskin.org/zh/sponsor/"><strong>成为赞助商</strong></a>
 </p>
 
 </div>
 
 ---
+
+<table>
+  <tr>
+    <td width="252" align="center" valign="middle">
+      <a href="https://moltskin.org/zh/sponsor/">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="../sponsor-slot-dark.svg">
+          <img src="../sponsor-slot-light.svg" width="240" height="72" alt="成为 Moltskin 官方赞助伙伴">
+        </picture>
+      </a>
+    </td>
+    <td valign="middle">
+      <b><a href="https://moltskin.org/zh/sponsor/">虚位以待 · 成为官方代理 IP / AI 基础设施赞助伙伴</a></b> — 直达 10,600+ 名高意向多账号出海团队与 AI Agent 开发者（每个隔离环境均需配置独立住宅/静态 ISP 代理或模型 API）。<b><a href="https://moltskin.org/zh/sponsor/">查看席位与合作详情 →</a></b> · 商务联系：<a href="mailto:xiaoyushui2022@163.com"><code>xiaoyushui2022@163.com</code></a>
+    </td>
+  </tr>
+</table>
 
 **Moltskin** 是一款本地优先、MIT 开源的**防关联指纹浏览器**（基于自研 C++ 补丁的 Chromium `159` 内核）。每个窗口运行在物理隔离的配置目录中，拥有自洽的硬件/系统指纹、独立 Cookie 与专属代理——既可作为开箱即用的**多账号桌面浏览器**，也可作为 **Antigravity、Claude Code、Codex、Cursor 与 Playwright** 的隔离浏览器底座。
 

@@ -37,12 +37,29 @@
   <a href="#agents-ia-mcp-et-playwright">IA &amp; MCP</a> ·
   <a href="#documentation">Docs</a> ·
   <a href="https://discord.gg/KaRR3RXVB">Discord</a> ·
-  <a href="#communauté">Communauté</a>
+  <a href="#communauté">Communauté</a> ·
+  <a href="https://moltskin.org/en/sponsor/"><strong>Sponsor</strong></a>
 </p>
 
 </div>
 
 ---
+
+<table>
+  <tr>
+    <td width="252" align="center" valign="middle">
+      <a href="https://moltskin.org/en/sponsor/">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="../sponsor-slot-dark.svg">
+          <img src="../sponsor-slot-light.svg" width="240" height="72" alt="Devenir sponsor officiel Moltskin">
+        </picture>
+      </a>
+    </td>
+    <td valign="middle">
+      <b><a href="https://moltskin.org/en/sponsor/">Devenez sponsor officiel Proxy / Infra IA</a></b> — Touchez plus de 10 600 opérateurs multi-comptes et développeurs d'agents IA qui associent chaque profil Chromium isolé à un proxy résidentiel / ISP dédié ou une API IA. <b><a href="https://moltskin.org/en/sponsor/">Voir les offres →</a></b> · Contact : <a href="mailto:xiaoyushui2022@163.com"><code>xiaoyushui2022@163.com</code></a>
+    </td>
+  </tr>
+</table>
 
 **Moltskin** est un **navigateur à empreinte anti-détection** open source sous licence MIT, pensé d'abord pour le local et construit sur Chromium `159` corrigé. Chaque fenêtre s'exécute dans un répertoire de profil isolé, avec sa propre empreinte matérielle et système cohérente, ses cookies et son proxy — conçu à la fois pour les **opérations multi-compte visuelles** et comme **navigateur à profils isolés pour Antigravity, Claude Code, Codex, Cursor et Playwright**.
 
